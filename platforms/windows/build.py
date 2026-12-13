@@ -4,7 +4,7 @@ Builds Dictate.exe.
     python build.py            # download vendor files if missing, then build
     python build.py --clean    # also wipe dist/ and the PyInstaller work dir
 
-Requires PyInstaller and a 64-bit Windows Python (any version — the exe carries
+Requires PyInstaller, Pillow, pystray and a 64-bit Windows Python (any version — the exe carries
 its own embeddable interpreter, so the build Python is only a packaging tool).
 """
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VENDOR = ROOT / "vendor"
-PAYLOAD = ROOT / "payload"
+PROJECT = ROOT.parents[1]
 DOCS = ROOT / "docs"
 DIST = ROOT / "dist"
 WORK = ROOT / "build_tmp"
@@ -57,7 +57,7 @@ VCRT_FILES = (
 SYSTEM32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
 
 EXCLUDES = [
-    "tkinter", "unittest", "test", "lib2to3", "pydoc_data",
+    "numpy", "tkinter", "unittest", "test", "lib2to3", "pydoc_data",
     "sqlite3", "xmlrpc", "distutils", "setuptools", "pip",
 ]
 
@@ -111,8 +111,8 @@ def build(clean):
         VENDOR / PY_ZIP,
         VENDOR / "get-pip.py",
         ROOT / "microphone.ico",
-        PAYLOAD / "dictate.py",
-        PAYLOAD / "hallucinations.txt",
+        PROJECT / "dictate.py",
+        PROJECT / "hallucinations.txt",
     ]
     missing = [str(p) for p in data if not p.exists()]
     if missing:
@@ -132,6 +132,8 @@ def build(clean):
     ]
     for p in data:
         cmd += ["--add-data", f"{p};."]
+    for module in sorted((PROJECT / "dictation").glob("*.py")):
+        cmd += ["--add-data", f"{module};dictation"]
     for p in vcrt:
         cmd += ["--add-data", f"{p};vcrt"]
     for m in EXCLUDES:

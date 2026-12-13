@@ -13,7 +13,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 import traceback
 import zipfile
 from pathlib import Path
@@ -224,7 +223,11 @@ def sync_payload(home):
     appdir = home / "app"
     appdir.mkdir(parents=True, exist_ok=True)
     updated = []
-    for name in PAYLOAD_FILES:
+    modules = sorted(resource("dictation").glob("*.py"))
+    if not modules:
+        raise RuntimeError("Missing dictation package")
+    (appdir / "dictation").mkdir(exist_ok=True)
+    for name in [*PAYLOAD_FILES, *(f"dictation/{p.name}" for p in modules)]:
         src = resource(name)
         dst = appdir / name
         if not dst.exists() or _digest(dst) != _digest(src):

@@ -1,7 +1,7 @@
 """
 Times a backend on a fixed Russian speech sample.
 
-    ...\\runtime\\python.exe build\\tools\\benchmark.py --backend gigaam --device cpu
+    ...\\runtime\\python.exe platforms\\windows\\tools\\benchmark.py --backend gigaam --device cpu
 
 Reports load time and per-utterance recognition time, plus the realtime factor
 (sample duration / recognition time) — above 1.0 means faster than speaking.
@@ -45,7 +45,7 @@ if args.threads:
     for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[var] = str(args.threads)
 
-import dictate  # noqa: E402
+from dictation import engine  # noqa: E402
 import numpy as np  # noqa: E402
 
 if args.threads:
@@ -53,38 +53,36 @@ if args.threads:
         import torch
         torch.set_num_threads(args.threads)
     elif args.backend == "sherpa":
-        dictate._sherpa_threads = lambda: args.threads
+        engine._sherpa_threads = lambda: args.threads
 
 cap = f" / {args.threads} threads" if args.threads else f" / {os.cpu_count()} cpus"
 print(f"{args.backend} / {args.device}{cap}")
 
 with wave.open(args.wav, "rb") as w:
-    assert w.getframerate() == dictate.FS and w.getnchannels() == 1 and w.getsampwidth() == 2
+    assert w.getframerate() == engine.FS and w.getnchannels() == 1 and w.getsampwidth() == 2
     pcm = w.readframes(w.getnframes())
 audio = (np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0)
-seconds = len(audio) / dictate.FS
+seconds = len(audio) / engine.FS
 
-dictate.BACKEND = args.backend
-dictate.WANT_GPU = args.device == "cuda"   # load_model() resolves DEVICE from this
 model_name = MODEL_NAMES[args.backend]
 
 print(f"sample          : {seconds:.1f}s")
 print(f"ram before load : {memory_mb()[0]:.0f} MB")
 
 t0 = time.perf_counter()
-dictate.model = dictate.load_model(args.backend, model_name)
+recognizer = engine.load_model(args.backend, model_name, gpu=args.device == "cuda")
 load = time.perf_counter() - t0
-if dictate.DEVICE != args.device:
-    print(f"!! fell back to {dictate.DEVICE}")
+if recognizer.device != args.device:
+    print(f"!! fell back to {recognizer.device}")
 print(f"ram after load  : {memory_mb()[0]:.0f} MB")
 
-dictate.recognize(audio)          # warm up kernels / allocator
+recognizer.recognize(audio)          # warm up kernels / allocator
 
 times = []
 cpu0 = time.process_time()
 for _ in range(args.runs):
     t0 = time.perf_counter()
-    text = dictate.recognize(audio)
+    text = recognizer.recognize(audio)
     times.append(time.perf_counter() - t0)
 cpu_used = time.process_time() - cpu0
 
@@ -92,7 +90,7 @@ best = min(times)
 # CPU seconds burned per wall second = how many cores this actually keeps busy.
 print(f"cpu load : {cpu_used / sum(times):.1f} cores busy while recognizing")
 
-if dictate.DEVICE == "cuda":
+if recognizer.device == "cuda":
     print(f"vram     : {vram_mb()} MB used by this process")
 current, peak = memory_mb()
 print(f"load     : {load:.1f}s")

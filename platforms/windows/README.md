@@ -9,7 +9,7 @@ Download `Dictate.exe`, double-click it.
 
 The first run sets itself up: it unpacks a private Python into
 `%LOCALAPPDATA%\Dictate`, asks for a hotkey and a model, then downloads only what
-that model needs. Measured on a clean profile with the defaults (GigaAM on CPU):
+that model needs. Measured on a clean profile with GigaAM PyTorch on CPU:
 **1.8 GB and about 5 minutes** — 1.4 GB of runtime and packages plus a 429 MB
 model. Every later run starts in seconds.
 
@@ -102,7 +102,7 @@ app\             dictate.py + hallucinations.txt
 ```
 
 Nothing is written next to the executable, so it can sit on the desktop. Deleting
-the folder resets everything. The default GigaAM-on-CPU install is 1.8 GB; `--gpu`
+the folder resets everything. The PyTorch GigaAM install on CPU is 1.8 GB and `--gpu`
 adds the 4.0 GB CUDA build of torch, and Whisper on a GPU adds 2.0 GB of cuBLAS
 and cuDNN (all measured).
 
@@ -145,10 +145,10 @@ Windows SmartScreen will warn about an unsigned executable — "More info" →
 ## For maintainers
 
 ```
-build/
+platforms/windows/
   bootstrap.py   launcher: tray mode, runtime setup, payload sync, app start
   build.py       downloads vendor files, drives PyInstaller
-  payload/       dictate.py (patched) + hallucinations.txt, embedded in the exe
+  tray.py        notification icon and window lifecycle
   docs/          end-user note, copied next to the exe by build.py
   tools/         smoke test, benchmark, speech sample
   vendor/        embeddable CPython + get-pip.py (downloaded, not committed)
@@ -159,7 +159,7 @@ Build:
 
 ```bash
 pip install pyinstaller pystray pillow
-python build.py --clean
+python build.py windows
 ```
 
 Any 64-bit Windows Python works as the build host — the exe carries its own
@@ -178,9 +178,9 @@ HuggingFace at first run either way, so bundling buys no offline installation.
 The launcher keeps the executable at ~20 MB, preserves both backends and CUDA,
 and reuses the upstream lazy-install logic instead of fighting it.
 
-### Payload changes vs upstream
+### Shared desktop implementation
 
-All marked `# [exe]` in `payload/dictate.py`:
+The EXE packages the root `dictate.py`, `dictation/` and `hallucinations.txt`.
 
 - **Writable home.** Config, models and the HuggingFace cache live in
   `%LOCALAPPDATA%\Dictate` (`DICTATE_HOME`), not next to the executable.
@@ -217,7 +217,7 @@ All marked `# [exe]` in `payload/dictate.py`:
   `K` for the hotkey and `M` for the model. Someone who double-clicks an exe
   never discovers `--rebind`.
 - **Localization.** A `STRINGS` table plus `t()` in both `bootstrap.py` and
-  `payload/dictate.py`; language comes from `GetUserDefaultUILanguage()` and the
+  `dictation/i18n.py`; language comes from `GetUserDefaultUILanguage()` and the
   launcher passes its answer down in `DICTATE_UI_LANG` so both processes agree.
   The two files keep separate tables on purpose — they run as separate processes
   and one of them lives inside the frozen exe. Only what a user reads is
@@ -266,8 +266,8 @@ dependency install, model load, a real transcription call and the hallucination
 filter:
 
 ```bash
-%LOCALAPPDATA%\Dictate\runtime\python.exe build\tools\smoke_test.py
-%LOCALAPPDATA%\Dictate\runtime\python.exe build\tools\smoke_test.py --backend gigaam
+%LOCALAPPDATA%\Dictate\runtime\python.exe platforms\windows\tools\smoke_test.py
+%LOCALAPPDATA%\Dictate\runtime\python.exe platforms\windows\tools\smoke_test.py --backend gigaam
 ```
 
 `tools/benchmark.py` times a backend on `tools/assets/speech_ru.wav` — 13.5 s of
@@ -275,8 +275,8 @@ Russian generated with the Windows SAPI voice Irina, so the numbers come from re
 speech rather than silence, which Whisper's VAD would short-circuit:
 
 ```bash
-... build\tools\benchmark.py --backend gigaam --device cpu
-... build\tools\benchmark.py --backend gigaam --device cpu --threads 2
+... platforms\windows\tools\benchmark.py --backend gigaam --device cpu
+... platforms\windows\tools\benchmark.py --backend gigaam --device cpu --threads 2
 ```
 
 It also reports RAM, VRAM and how many cores recognition keeps busy. `--threads`
@@ -288,7 +288,7 @@ often the two agree, and whether punctuation matches. Use it before changing
 anything about a model:
 
 ```bash
-... build\tools\compare_backends.py sherpa gigaam
+... platforms\windows\tools\compare_backends.py sherpa gigaam
 ```
 
 The corpus holds one real human recording (`real_example.wav`, from the sherpa-onnx
@@ -308,14 +308,14 @@ Windows and that delvewheel-repaired wheels vendor hash-suffixed copies into
 `<package>.libs`, so a clean run means clean:
 
 ```bash
-python build\tools\check_crt.py %LOCALAPPDATA%\Dictate\runtime
+python platforms\windows\tools\check_crt.py %LOCALAPPDATA%\Dictate\runtime
 ```
 
 `tools/check_win7.py` flags API sets that postdate Windows 7, which is how the
 Windows-version floor below was established:
 
 ```bash
-python build\tools\check_win7.py %LOCALAPPDATA%\Dictate\runtime\python312.dll
+python platforms\windows\tools\check_win7.py %LOCALAPPDATA%\Dictate\runtime\python312.dll
 ```
 
 ### Windows version floor

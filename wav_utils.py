@@ -55,7 +55,7 @@ def decode_wav(wav_bytes: bytes) -> tuple[np.ndarray, int]:
                 audio_format, num_channels, sample_rate = struct.unpack_from("<HHI", wav_bytes, chunk_data_start)
                 bits_per_sample = struct.unpack_from("<H", wav_bytes, chunk_data_start + 14)[0]
             except struct.error as exc:
-                raise ValueError(f"Truncated WAV: fmt chunk shorter than expected") from exc
+                raise ValueError("Truncated WAV: fmt chunk shorter than expected") from exc
             fmt_found = True
 
         elif chunk_id == b"data":

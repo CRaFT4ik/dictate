@@ -1,7 +1,7 @@
 """
 Runs two backends over the same corpus and reports how far apart they are.
 
-    ...\\runtime\\python.exe build\\tools\\compare_backends.py sherpa gigaam
+    ...\\runtime\\python.exe platforms\\windows\\tools\\compare_backends.py sherpa gigaam
 
 The int8 ONNX export and the fp32 PyTorch model are not guaranteed to agree, so
 this measures the disagreement instead of assuming it away. For clips that ship a
@@ -32,7 +32,7 @@ ap.add_argument("backends", nargs="*", default=["sherpa", "gigaam"])
 ap.add_argument("--corpus", default=str(Path(__file__).parent / "assets" / "corpus"))
 args = ap.parse_args()
 
-import dictate  # noqa: E402
+from dictation import engine  # noqa: E402
 import numpy as np  # noqa: E402
 from procinfo import memory_mb  # noqa: E402
 
@@ -74,11 +74,9 @@ print(f"corpus: {len(clips)} clips from {args.corpus}\n")
 
 results = {}
 for backend in args.backends:
-    dictate.BACKEND = backend
-    dictate.WANT_GPU = False              # compare both on the CPU
     base_ram = memory_mb()[0]
     t0 = time.perf_counter()
-    dictate.model = dictate.load_model(backend, MODEL_NAMES[backend])
+    recognizer = engine.load_model(backend, MODEL_NAMES[backend], gpu=False)
     load_s = time.perf_counter() - t0
     ram = memory_mb()[0] - base_ram
 
@@ -86,13 +84,13 @@ for backend in args.backends:
     for clip in clips:
         audio = load_wav(clip)
         t0 = time.perf_counter()
-        out[clip.stem] = dictate.recognize(audio)
+        out[clip.stem] = recognizer.recognize(audio)
         total_time += time.perf_counter() - t0
         total_audio += len(audio) / 16000
     results[backend] = out
     print(f"[{backend}]  load {load_s:.1f}s   +{ram:.0f} MB RAM   "
           f"{total_audio / total_time:.0f}x realtime over {total_audio:.0f}s of audio")
-    dictate.model = None
+    recognizer = None
 
 print()
 a, b = args.backends[0], args.backends[1] if len(args.backends) > 1 else None

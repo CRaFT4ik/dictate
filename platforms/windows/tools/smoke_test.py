@@ -1,10 +1,10 @@
 """
-Exercises the parts of payload/dictate.py that the interactive UI hides:
+Exercises the parts of dictation.engine that the interactive UI hides:
 device detection, dependency install, model load, transcription.
 
 Run it with the launcher's own interpreter so it sees the real environment:
 
-    %LOCALAPPDATA%\\Dictate\\runtime\\python.exe build\\tools\\smoke_test.py
+    %LOCALAPPDATA%\\Dictate\\runtime\\python.exe platforms\\windows\\tools\\smoke_test.py
 
 Add --backend gigaam to check the other backend (downloads ~2.5 GB of PyTorch).
 """
@@ -25,32 +25,32 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--backend", default="whisper", choices=["whisper", "gigaam"])
 args = ap.parse_args()
 
-import dictate  # noqa: E402  (module-level code only checks core deps)
+from dictation.filtering import HallucinationFilter
+from dictation.settings import CONFIG_FILE, HALLUC_FILE
+from dictation import engine  # noqa: E402
 
-dictate.WANT_GPU = dictate.HAS_GPU   # exercise the GPU path when there is one
 
-print(f"GPU detected : {dictate.HAS_GPU}")
-print(f"Config file  : {dictate.CONFIG_FILE}")
-print(f"Halluc file  : {dictate.HALLUC_FILE}  exists={os.path.exists(dictate.HALLUC_FILE)}")
+print(f"GPU detected : {engine.has_nvidia_gpu()}")
+print(f"Config file  : {CONFIG_FILE}")
+print(f"Halluc file  : {HALLUC_FILE}  exists={os.path.exists(HALLUC_FILE)}")
 
 model_name = "large-v3-turbo" if args.backend == "whisper" else "e2e_rnnt"
-dictate.BACKEND = args.backend
 
 t0 = time.time()
-dictate.model = dictate.load_model(args.backend, model_name)
-print(f"\nModel loaded in {time.time() - t0:.1f}s on device={dictate.DEVICE}")
+recognizer = engine.load_model(args.backend, model_name, gpu=True)
+print(f"\nModel loaded in {time.time() - t0:.1f}s on device={recognizer.device}")
 
 # Two seconds of quiet audio: enough to prove the whole inference path runs.
 import numpy as np  # noqa: E402
 
 rng = np.random.default_rng(0)
-audio = (rng.standard_normal(dictate.FS * 2) * 0.001).astype(np.float32)
+audio = (rng.standard_normal(engine.FS * 2) * 0.001).astype(np.float32)
 
 t0 = time.time()
-text = dictate.recognize(audio)
+text = recognizer.recognize(audio)
 print(f"Transcribed in {time.time() - t0:.2f}s -> {text!r}")
 
-hf = dictate.HallucinationFilter(dictate.HALLUC_FILE)
+hf = HallucinationFilter(HALLUC_FILE)
 clean, removed = hf.check("Спасибо за просмотр! Реальный текст.")
 assert clean == "Реальный текст.", clean
 assert removed, "hallucination filter matched nothing"

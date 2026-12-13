@@ -1,0 +1,38 @@
+name: Desktop
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux
+            launcher: Start-Dictate.sh
+          - os: macos-latest
+            target: macos
+            launcher: Dictate.command
+          - os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest numpy flask requests
+      - run: python -m pytest -q
+      - if: runner.os == 'Windows'
+        run: python -m pip install pyinstaller pystray pillow
+      - run: python build.py ${{ matrix.target }}
+      - if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          tar -xzf "dist/Dictate-${{ matrix.target }}.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/Dictate"
+          "./${{ matrix.launcher }}" --help
+          .venv/bin/python -c 'from dictation import engine, filtering'

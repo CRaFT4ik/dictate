@@ -5,8 +5,9 @@
 numpy
 sounddevice
 copykitten
-keyboard
-mouse
+keyboard; sys_platform == "win32"
+mouse; sys_platform == "win32"
+pynput; sys_platform != "win32"
 
 # client-only
 requests
@@ -15,7 +16,8 @@ requests
 flask
 
 # backend
-transformers>=4.57.1
+sherpa-onnx
+transformers>=4.57.1,<5
 torch
 torchaudio
 pyannote-audio

@@ -1,1 +1,9 @@
 voice_key.json
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.ruff_cache/
+/models/
+/dist/
+/android/.kotlin/
