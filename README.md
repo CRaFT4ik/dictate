@@ -35,11 +35,11 @@ Then run:
 | 🐧 Linux   | `bash dictate.sh` |
 | 🍎 macOS   | `bash dictate.sh` |
 
-**On first launch you'll be asked to:**
-1. Press your hotkey combo (e.g. `Ctrl + Space`) — saved to `voice_key.json`
-2. Pick a model: `[1]` GigaAM ONNX, `[2]` GigaAM PyTorch or `[3]` Whisper
+Select a model and a microphone in Settings. Hold the microphone test button for up to ten seconds and play the result. Select Auto, CPU or NVIDIA GPU for Whisper and GigaAM PyTorch. GigaAM ONNX runs on CPU.
 
-Both choices are remembered. Only the dependencies for the selected backend are installed.
+Hold Ctrl + Space to paste in the active app or click the microphone to record into history. Search, expand and copy transcripts. Up to 100 transcripts are stored in plain text in `history.json` unless disabled. The last ten clips stay in memory until exit.
+
+Building from source requires Rust via rustup and a native linker. Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev` on Debian. Windows needs WebView2 and MSVC build tools. Use `python dictate.py --console` for the CLI.
 
 > Requires Python 3.10+ pre-installed.
 
@@ -47,9 +47,9 @@ Both choices are remembered. Only the dependencies for the selected backend are 
 
 ## Builds and Android
 
-Run `python build.py windows` on Windows after `pip install pyinstaller pystray pillow`.
+Run `python build.py windows` on Windows after `pip install pyinstaller`.
 The EXE supports `--tray`. Minimize hides the window and Close exits.
-`python build.py linux` and `python build.py macos` produce Python launcher archives.
+`python build.py linux` and `python build.py macos` include the native UI on the matching OS and Rust sources on other hosts.
 For the HTTP server, Android client and build paths see [Architecture](ARCHITECTURE.md).
 
 ## 🎯 Choosing a model

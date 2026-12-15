@@ -1,0 +1,600 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
+const labels = {
+  preRoll: ["Захватывать 300 мс до нажатия", "Include 300 ms before pressing Record"],
+  preRollHint: [
+    "Микрофон остаётся включённым и в трее. Буфер обновляется в памяти.",
+    "Keeps the mic on even in the tray. The rolling buffer stays in memory.",
+  ],
+  buffering: ["Микрофон включён", "Mic on"],
+  warmFailed: [
+    "Буфер недоступен. Попробуем открыть микрофон при нажатии.",
+    "Pre-roll unavailable. Will try to open the mic on press.",
+  ],
+  mic: ["Микрофон", "Microphone"],
+  system: ["По умолчанию в системе", "System default"],
+  missingMic: ["Микрофон недоступен. Выберите другой.", "Microphone unavailable. Choose another."],
+  compute: ["Вычисления", "Compute"],
+  automatic: ["Авто", "Auto"],
+  fallback: ["GPU недоступен. Распознавание работает на CPU.", "GPU unavailable. Running on CPU."],
+  test: ["Зажмите для проверки", "Hold to test"],
+  testing: ["Говорите · до 10 с", "Speak · up to 10 s"],
+  probe: ["Прослушать пробу", "Play test"],
+  level: ["Уровень микрофона", "Microphone level"],
+  more: ["Развернуть", "Expand"],
+  less: ["Свернуть", "Collapse"],
+  settings: ["Настройки", "Settings"],
+  shortcut: ["Горячая клавиша", "Shortcut"],
+  model: ["Модель распознавания", "Speech model"],
+  language: ["Язык интерфейса", "Interface language"],
+  history: ["История", "History"],
+  clear: ["Очистить историю", "Clear history"],
+  clearQ: ["Очистить историю?", "Clear history?"],
+  clearNote: [
+    "Все фразы и аудиозаписи будут удалены.",
+    "All transcripts and recordings will be deleted.",
+  ],
+  cancel: ["Отменить запись", "Cancel recording"],
+  back: ["Отмена", "Cancel"],
+  save: ["Сохранить", "Save"],
+  close: ["Закрыть", "Close"],
+  local: ["Локально", "On device"],
+  ready: ["Начать запись", "Start recording"],
+  recording: ["Идёт запись", "Recording"],
+  stop: ["Завершить запись", "Finish recording"],
+  loading: ["Загружаем модель", "Loading model"],
+  waiting: ["Подготовка", "Getting ready"],
+  processing: ["Распознаём речь", "Transcribing"],
+  setup: ["Выберите модель", "Select a model"],
+  error: ["Ошибка запуска", "Startup error"],
+  failed: ["Не удалось запустить Dictate", "Dictate could not start"],
+  startHint: ["Нажмите на микрофон или удерживайте", "Click the mic or hold"],
+  recordHint: ["Нажмите на квадрат для остановки", "Click the square to stop"],
+  release: ["Отпустите клавиши для завершения", "Release the shortcut to finish"],
+  loadHint: ["При первом запуске файлы загружаются из интернета", "First launch downloads model files"],
+  workHint: ["Обработка на этом устройстве", "Processing on this device"],
+  setupHint: ["Откройте настройки, чтобы начать", "Open settings to begin"],
+  search: ["Поиск по истории", "Search history"],
+  empty: ["Здесь появятся ваши фразы", "Your transcripts will appear here"],
+  emptyHint: [
+    "Запишите первую фразу, чтобы увидеть текст и послушать свой голос.",
+    "Record a phrase to see the text and hear your voice.",
+  ],
+  none: ["Ничего не найдено", "No matches"],
+  other: ["Попробуйте другой запрос", "Try a different search"],
+  today: ["Сегодня", "Today"],
+  yesterday: ["Вчера", "Yesterday"],
+  play: ["Прослушать", "Play"],
+  playing: ["Остановить", "Stop"],
+  copy: ["Скопировать", "Copy"],
+  copied: ["Текст скопирован", "Text copied"],
+  delete: ["Удалить", "Delete"],
+  keep: ["Сохранять историю на устройстве", "Save history on this device"],
+  privacy: [
+    "До 100 фраз. Аудио последних 10 фраз хранится в памяти до выхода.",
+    "Up to 100 transcripts. The last 10 clips stay in memory until exit.",
+  ],
+  forget: [
+    "После сохранения история на диске будет удалена. Текст останется до выхода.",
+    "Saving will delete history from disk. Text will stay in memory until exit.",
+  ],
+  keyNote: [
+    "Нажмите на поле, затем зажмите сочетание клавиш или кнопку мыши.",
+    "Click the field, then press a shortcut or mouse button.",
+  ],
+  listen: ["Жду сочетание…  Esc — отмена", "Press a shortcut…  Esc to cancel"],
+  whisper: [
+    "Мультиязычная модель. В режиме «Авто» использует доступную NVIDIA.",
+    "Multilingual. Auto prefers NVIDIA.",
+  ],
+  gigaam: [
+    "Русская речь. В режиме «Авто» работает на CPU. Для GPU нужна сборка PyTorch с CUDA.",
+    "Russian speech. Auto uses CPU. GPU requires PyTorch with CUDA.",
+  ],
+  sherpa: ["Русская речь. Лёгкая модель для процессора.", "Russian speech. Lightweight CPU model."],
+  retry: ["Повторить", "Retry"],
+  short: [
+    "Слишком короткая запись. Удерживайте клавиши чуть дольше.",
+    "Recording too short. Hold the shortcut a little longer.",
+  ],
+  silent: ["Речь не распознана. Попробуйте ещё раз.", "No speech detected. Try again."],
+  storage: ["Не удалось сохранить историю на диске.", "Could not save history to disk."],
+  saveHint: ["В историю", "Save to history"],
+  auto: ["Вставка по горячей клавише", "Paste via shortcut"],
+};
+let lang = 0,
+  state = { mode: "waiting", history: [], config: {} },
+  draft = [],
+  binding = false,
+  toastTimer,
+  lastHistory = null;
+const t = (k) => labels[k]?.[lang] ?? k;
+const pad = (n) => String(n).padStart(2, "0");
+const duration = (s) => pad(Math.floor(s / 60)) + ":" + pad(Math.floor(s % 60));
+const keyName = (k) =>
+  ({
+    ctrl: "Ctrl",
+    ctrl_l: "Ctrl",
+    shift: "Shift",
+    alt: "Alt",
+    space: "Space",
+    cmd: "Cmd",
+    windows: "Win",
+    right: "RMB",
+    middle: "MMB",
+    x: "X1",
+    x2: "X2",
+  })[k] || k.toUpperCase();
+const combo = (keys) => (keys || []).map((k) => keyName(k.key)).join(" + ");
+function icon(name) {
+  return '<svg aria-hidden="true"><use href="#' + name + '"/></svg>';
+}
+function tip(el, text) {
+  el.title = text;
+  el.setAttribute("aria-label", text);
+}
+function locale(value) {
+  lang = value === "en" ? 1 : 0;
+  document.documentElement.lang = lang ? "en" : "ru";
+  document.querySelectorAll("[data-i]").forEach((el) => (el.textContent = t(el.dataset.i)));
+  document.querySelectorAll("[data-tip]").forEach((el) => tip(el, t(el.dataset.tip)));
+  $("query").placeholder = t("search");
+  $("query").setAttribute("aria-label", t("search"));
+}
+function element(parent, tag, txt, cls) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (txt !== undefined) el.textContent = txt;
+  parent.append(el);
+  return el;
+}
+function action(parent, glyph, key, fn, cls, show = false) {
+  const el = element(parent, "button", undefined, cls);
+  el.innerHTML = icon(glyph);
+  if (show) el.append(t(key));
+  tip(el, t(key));
+  el.onclick = fn;
+  el.disabled = ["recording", "processing", "loading"].includes(state.mode);
+  return el;
+}
+const expanded = new Set();
+function fitRows() {
+  const rows = [...document.querySelectorAll("article")];
+  const overflow = rows.map((row) => {
+    const p = row.querySelector("p");
+    return p.scrollHeight > p.clientHeight + 1 || row.classList.contains("open");
+  });
+  rows.forEach((row, i) => (row.querySelector(".expand").hidden = !overflow[i]));
+}
+new ResizeObserver(fitRows).observe($("list"));
+let renderedHistory;
+function historyList() {
+  const q = $("query").value.trim().toLowerCase();
+  const list = $("list");
+  const busy = ["processing", "recording", "loading"].includes(state.mode);
+  $("clear").disabled = !state.history.length || busy;
+  // Recording and processing change button availability, not transcript contents.
+  const key = JSON.stringify([
+    q, lang, new Date().toDateString(), state.playing, state.playable, state.history.map(r => r.id),
+  ]);
+  if (renderedHistory === key) {
+    for (const button of list.querySelectorAll(".tools button, .play")) {
+      if (button.disabled !== busy) button.disabled = busy;
+    }
+    return;
+  }
+  renderedHistory = key;
+  const items = state.history.filter((r) => r.text.toLowerCase().includes(q));
+  $("count").textContent = items.length;
+  const fragment = document.createDocumentFragment();
+  if (!items.length) {
+    const empty = element(fragment, "div", undefined, "empty");
+    empty.innerHTML = icon(q ? "search" : "clock");
+    element(empty, "strong", t(q ? "none" : "empty"));
+    element(empty, "p", t(q ? "other" : "emptyHint"));
+  }
+  let day;
+  const now = new Date(),
+    prev = new Date();
+  prev.setDate(prev.getDate() - 1);
+  for (const item of items) {
+    const date = new Date(item.id);
+    if (day !== date.toDateString()) {
+      day = date.toDateString();
+      const label =
+        day === now.toDateString()
+          ? t("today")
+          : day === prev.toDateString()
+            ? t("yesterday")
+            : date.toLocaleDateString(lang ? "en-US" : "ru-RU", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              });
+      element(fragment, "div", label, "group");
+    }
+    const card = element(fragment, "article"),
+      meta = element(card, "div", undefined, "meta");
+    element(meta, "time", pad(date.getHours()) + ":" + pad(date.getMinutes()));
+    element(meta, "span", duration(item.duration));
+    const slot = element(card, "div", undefined, "slot");
+    if (state.playable?.includes(item.id)) {
+      const on = state.playing === item.id;
+      action(
+        slot,
+        on ? "stop" : "play",
+        on ? "playing" : "play",
+        () => send("play", { id: item.id }),
+        "play",
+      ).classList.toggle("active", on);
+    }
+    const body = element(card, "div", undefined, "body");
+    element(body, "p", item.text);
+    const toggle = element(body, "button", undefined, "expand");
+    function expand(value) {
+      card.classList.toggle("open", value);
+      toggle.setAttribute("aria-expanded", String(value));
+      toggle.textContent = t(value ? "less" : "more");
+    }
+    toggle.onclick = () => {
+      if (expanded.has(item.id)) expanded.delete(item.id);
+      else expanded.add(item.id);
+      expand(expanded.has(item.id));
+      fitRows();
+    };
+    expand(expanded.has(item.id));
+    const tools = element(card, "div", undefined, "tools");
+    action(tools, "copy", "copy", () => send("copy", { id: item.id }));
+    action(tools, "bin", "delete", () => send("delete", { id: item.id }), "delete");
+  }
+  const top = list.scrollTop;
+  list.replaceChildren(fragment);
+  fitRows();
+  list.scrollTop = state.history[0]?.id === lastHistory ? top : 0;
+  lastHistory = state.history[0]?.id;
+}
+function render() {
+  const { config: c, mode, models = {}, message } = state;
+  document.body.dataset.mode = mode;
+  const rec = mode === "recording",
+    busy = rec || mode === "processing" || mode === "loading" || mode === "waiting";
+  const model = Object.values(models).find((m) => m[0] === c.backend);
+  $("badge").textContent =
+    t(mode === "ready" ? (state.buffering ? "buffering" : "local") : mode) +
+    (mode === "ready" && state.device ? " · " + (state.device === "cuda" ? "GPU" : "CPU") : "");
+  $("record").disabled = !["ready", "recording"].includes(mode);
+  $("record").innerHTML = icon(rec ? "stop" : "mic");
+  tip($("record"), t(rec ? "stop" : "ready"));
+  $("cancel").hidden = !rec;
+  $("prompt").textContent = t(mode);
+  $("hint").textContent =
+    mode === "ready"
+      ? t("startHint") + " " + combo(c.keys).replaceAll(" ", "\u00a0")
+      : rec
+        ? t(state.byKey ? "release" : "recordHint")
+        : t(
+            {
+              waiting: "workHint",
+              setup: "setupHint",
+              error: "setupHint",
+              processing: "workHint",
+              loading: "loadHint",
+            }[mode],
+          );
+  for (const id of ["engine", "shortcut", "settings"]) $(id).disabled = busy || !state.models;
+  $("engine").querySelector("span").textContent = model
+    ? model[2].replace(" (PyTorch)", "").replace(" (ONNX)", " ONNX")
+    : t("model");
+  $("shortcut").replaceChildren();
+  for (const [i, key] of (c.keys || []).entries()) {
+    if (i) $("shortcut").append("+");
+    element($("shortcut"), "kbd", keyName(key.key));
+  }
+  $("alert").hidden = !message;
+  $("alert").querySelector("span").textContent = message ? t(message) : "";
+  $("retry").hidden = mode !== "error" || !state.models;
+  $("dismiss").hidden = mode === "error";
+  historyList();
+  if (mode === "setup" && !$("prefs").open) settings();
+  animate();
+}
+function settings() {
+  if (!state.models || $("prefs").open) return;
+  const c = state.config;
+  $("models").replaceChildren();
+  for (const [id, m] of Object.entries(state.models)) {
+    const opt = element($("models"), "option", m[2]);
+    opt.value = id;
+    opt.selected = m[0] === c.backend;
+  }
+  $("language").value = lang ? "en" : "ru";
+  $("keep").checked = c.keep;
+  $("preRoll").checked = !!c.pre_roll;
+  $("compute").value = c.compute || "auto";
+  populateDevices([]);
+  resetProbe();
+  draft = c.keys;
+  binding = false;
+  syncForm();
+  send("pause", { value: true });
+  $("prefs").showModal();
+}
+function syncForm() {
+  $("compute").disabled = state.models[$("models").value][0] === "sherpa";
+  if ($("compute").disabled) $("compute").value = "cpu";
+  $("modelNote").textContent = t(state.models[$("models").value][0]);
+  $("privacy").textContent = t($("keep").checked ? "privacy" : "forget");
+  $("keys").textContent = binding ? t("listen") : combo(draft);
+  $("keys").classList.toggle("listening", binding);
+}
+$("keys").onclick = () => {
+  binding = true;
+  syncForm();
+};
+$("keys").onblur = () => {
+  binding = false;
+  syncForm();
+};
+function capture(e, mouse) {
+  if (!binding) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === "Escape") {
+    binding = false;
+    syncForm();
+    return;
+  }
+  const keys = [];
+  const mac = navigator.platform.includes("Mac");
+  const win = navigator.platform.includes("Win");
+  for (const [flag, key] of [
+    ["ctrlKey", "ctrl"],
+    ["altKey", "alt"],
+    ["shiftKey", "shift"],
+    ["metaKey", win ? "windows" : "cmd"],
+  ]) {
+    if (e[flag]) keys.push({ type: "keyboard", key });
+  }
+  if (mouse) {
+    const key = ["", "middle", "right", win ? "x" : "x1", "x2"][e.button];
+    if (!key) return;
+    keys.push({ type: "mouse", key });
+  } else {
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+    const key =
+      { Space: "space", Enter: "enter", Tab: "tab", Backspace: "backspace" }[e.code] ||
+      (/^Key[A-Z]$/.test(e.code) && !mac ? e.code.slice(3).toLowerCase() : e.key.toLowerCase());
+    if (!/^([a-z0-9а-яё]|f[1-9]|f1[0-9]|f2[0-4]|space|enter|tab|backspace)$/i.test(key)) return;
+    keys.push({ type: "keyboard", key });
+  }
+  draft = keys;
+  binding = false;
+  syncForm();
+}
+$("keys").onkeydown = (e) => capture(e, false);
+$("keys").onmousedown = (e) => capture(e, true);
+$("keys").oncontextmenu = (e) => e.preventDefault();
+$("language").onchange = () => {
+  locale($("language").value);
+  $("microphone").options[0].text = t("system");
+  syncForm();
+};
+$("models").onchange = () => {
+  $("compute").value = "auto";
+  syncForm();
+};
+$("keep").onchange = syncForm;
+let testing = false;
+function populateDevices(items) {
+  const mic = $("microphone"),
+    selected = state.config.microphone || "";
+  mic.replaceChildren(new Option(t("system"), ""));
+  for (const name of items) mic.add(new Option(name, name));
+  if (selected && !items.includes(selected)) mic.add(new Option("⚠ " + selected, selected));
+  mic.value = selected;
+}
+function meter(peak) {
+  const n = Math.min(100, Math.round(Math.sqrt(peak) * 140));
+  $("meter").firstElementChild.style.transform = "scaleX(" + n / 100 + ")";
+  $("meter").setAttribute("aria-valuenow", n);
+}
+function resetProbe(data = {}) {
+  testing = false;
+  meter(0);
+  $("testMic").textContent = t("test");
+  $("testMic").classList.remove("pressed");
+  $("listenMic").disabled = !data.available;
+  $("listenMic").innerHTML = icon(data.playing ? "stop" : "play");
+  tip($("listenMic"), t(data.playing ? "playing" : "probe"));
+  $("micError").hidden = !data.message;
+  $("micError").textContent = data.message ? t(data.message) : "";
+}
+function startProbe() {
+  if (testing) return;
+  resetProbe();
+  testing = true;
+  $("testMic").textContent = t("testing");
+  $("testMic").classList.add("pressed");
+  send("test", { microphone: $("microphone").value });
+}
+function endProbe() {
+  if (!testing) return;
+  testing = false;
+  send("endTest");
+}
+const test = $("testMic");
+test.onpointerdown = (e) => {
+  if (e.button !== 0 || !e.isPrimary) return;
+  test.setPointerCapture(e.pointerId);
+  startProbe();
+};
+test.onpointerup = test.onpointercancel = test.onlostpointercapture = test.onblur = endProbe;
+window.addEventListener("blur", endProbe);
+test.onkeydown = (e) => {
+  if (["Space", "Enter"].includes(e.code)) {
+    e.preventDefault();
+    if (!e.repeat) startProbe();
+  }
+};
+test.onkeyup = (e) => {
+  if (["Space", "Enter"].includes(e.code)) endProbe();
+};
+$("listenMic").onclick = () => send("listen");
+$("microphone").onchange = () => {
+  send("endTest", { discard: true });
+  resetProbe();
+};
+
+$("form").onsubmit = (e) => {
+  e.preventDefault();
+  send("save", {
+    microphone: $("microphone").value,
+    compute: $("compute").value,
+    model: $("models").value,
+    keys: draft,
+    keep: $("keep").checked,
+    pre_roll: $("preRoll").checked,
+    locale: $("language").value,
+  });
+  $("prefs").close();
+};
+$("prefs").onclose = () => {
+  binding = false;
+  send("pause", { value: false });
+  locale(state.config.locale);
+};
+$("settings").onclick = $("engine").onclick = $("shortcut").onclick = settings;
+// Start on press. The same pointer's click may arrive after the UI turns into Stop.
+let startedOnPress = false;
+$("record").onpointerdown = (event) => {
+  if (!event.isPrimary || event.button !== 0) return;
+  startedOnPress = state.mode === "ready";
+  if (startedOnPress) send("start");
+};
+$("record").onclick = (event) => {
+  const consumed = startedOnPress && event.detail > 0;
+  startedOnPress = false;
+  if (!consumed) send(state.mode === "recording" ? "stop" : "start");
+};
+$("cancel").onclick = () => send("cancel");
+$("query").oninput = historyList;
+$("clear").onclick = () => $("confirm").showModal();
+$("yes").onclick = () => {
+  send("clear");
+  $("confirm").close();
+};
+$("retry").onclick = () => send("retry");
+$("dismiss").onclick = () => ($("alert").hidden = true);
+document.querySelectorAll(".close").forEach((el) => (el.onclick = () => el.closest("dialog").close()));
+
+const canvas = document.querySelector("canvas"),
+  ctx = canvas.getContext("2d");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+let frame, lastDraw = 0;
+let phase = 0, lastPaint, voice = 0, peak = 0, peakTime = 0;
+function paint(now) {
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight,
+    r = devicePixelRatio;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * r) || canvas.height !== Math.round(h * r)) {
+    canvas.width = Math.round(w * r);
+    canvas.height = Math.round(h * r);
+  }
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const live = state.mode === "recording",
+    work = state.mode === "processing" || state.mode === "loading";
+  // Fast attack for syllables, slower release between words. Integrate speed
+  // so switching modes or changing volume never jumps to a different phase.
+  const dt = Math.min(0.1, Math.max(0, now - (lastPaint ?? now)) / 1000);
+  lastPaint = now;
+  const target = live && now - peakTime < 100 ? peak : 0;
+  voice += (target - voice) * (1 - Math.exp(-dt / (target > voice ? 0.038 : 0.34)));
+  if (!reduced.matches) phase += dt * (work ? 1.8 : 0.62 + 1.55 * voice);
+  const t = phase;
+  const energy = voice * (reduced.matches ? 0.45 : 1);
+  // Scale the entire ribbon, including the small oscillation at its edges.
+  const amplitude = 0.055 + 0.42 * energy;
+  const gradient = ctx.createLinearGradient(0, 0, w, 0);
+  ["#60d7cd33", "#63dfde", "#a0ffcd", "#54e2b9", "#40c0bd33"].forEach((col, i) =>
+    gradient.addColorStop(i / 4, col),
+  );
+  ctx.strokeStyle = gradient;
+  const center = h * 0.52;
+  ctx.lineCap = "round";
+  for (let j = 0; j <= 32; j++) {
+    const layer = j / 32;
+    const f = layer + (layer - 0.5) * energy * 0.28;
+    ctx.beginPath();
+    ctx.globalAlpha = 0.085 + energy * 0.16 + 0.64 * Math.pow(Math.abs(2 * layer - 1), 5);
+    ctx.lineWidth = j === 0 || j === 32 ? 1.45 : 0.82;
+    for (let px = 0; px <= w + 2; px += 2) {
+      const x = Math.min(1, px / w);
+      const env = Math.sin(Math.PI * x) ** 1.6;
+      const a = Math.sin(x * 13 + 1.8 + 1.85 * f + t * 0.82);
+      const b = Math.sin(x * 24 - 2.8 * f - t * 0.76);
+      const v = a * 0.58 + b * 0.38 + Math.sin(x * 39 + t * 0.5 + 3 * f) * 0.14;
+      const ripple = Math.sin(x * 19 - 3 * f + t * 0.55) * 0.1;
+      // Round off only the tallest peaks so the ribbon stays inside the canvas.
+      const offset = amplitude * (env * v + ripple);
+      const height = Math.abs(offset);
+      const y = center + h * (height <= 0.38
+        ? offset
+        : Math.sign(offset) * (0.38 + 0.09 * Math.tanh((height - 0.38) / 0.09)));
+      ctx.lineTo(px, y);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function draw(now) {
+  frame = 0;
+  const rec = state.mode === "recording";
+  if (now - lastDraw >= (rec ? 32 : 65) || lastDraw === 0) {
+    const s = rec ? Math.max(0, (Date.now() - state.started) / 1000) : 0;
+    $("timer").innerHTML = duration(s) + "<span>." + (Math.floor(s * 10) % 10) + "</span>";
+    paint(now);
+    lastDraw = now;
+  }
+  if (
+    !document.hidden &&
+    (rec || (!reduced.matches && ["loading", "processing", "ready"].includes(state.mode)))
+  ) {
+    frame = requestAnimationFrame(draw);
+  }
+}
+function animate() {
+  lastDraw = 0;
+  if (!frame) frame = requestAnimationFrame(draw);
+}
+window.onresize = document.onvisibilitychange = animate;
+window.receive = (data) => {
+  if (data.event === "devices") populateDevices(data.items);
+  else if (data.event === "meter") meter(data.peak);
+  else if (data.event === "tested") resetProbe(data);
+  else if (data.event === "level") {
+    // Ignore the noise floor, then compress the full input range without
+    // saturating at conversational levels.
+    const level = Math.max(0, Math.min(1, data.peak) - 0.006) / 0.994;
+    peak = Math.log1p(24 * level) / Math.log(25);
+    peakTime = performance.now();
+  } else if (data.event === "copied") {
+    $("toast").textContent = t("copied");
+    $("toast").hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => ($("toast").hidden = true), 1700);
+  } else if (data.event === "fatal") {
+    state = { mode: "error", message: data.message, config: {}, history: [] };
+    render();
+  } else if (data.event === "state") {
+    if (data.mode !== "recording") peak = 0;
+    state = data;
+    locale(data.config.locale);
+    render();
+  }
+};
+locale("ru");
+render();
+send("sync");

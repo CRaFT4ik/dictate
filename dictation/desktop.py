@@ -232,7 +232,7 @@ def load_or_setup_config():
         show_tray_console()
         backend, model_name = select_model_backend()
 
-    new_cfg = {"keys": hotkey_cfg["keys"], "backend": backend, "model_name": model_name}
+    new_cfg = {**cfg, "keys": hotkey_cfg["keys"], "backend": backend, "model_name": model_name}
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
     with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(new_cfg, f, ensure_ascii=False, indent=2)

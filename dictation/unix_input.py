@@ -44,6 +44,8 @@ def _listen():
 
 
 def pressed(key, kind="keyboard"):
+    if kind == "keyboard" and key in ("ctrl", "alt", "shift", "cmd"):
+        return any(name in _held[kind] for name in (key, key + "_l", key + "_r"))
     return key in _held[kind]
 
 

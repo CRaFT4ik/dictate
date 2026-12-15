@@ -179,14 +179,14 @@ def ensure_runtime(home):
     # Not every dependency ships a wheel for every Python; keep a builder around.
     subprocess.call([str(python), "-m", "pip", "install", "--upgrade",
                      "--no-warn-script-location", "--disable-pip-version-check",
-                     "setuptools", "wheel"])
+                     "setuptools", "wheel"], creationflags=subprocess.CREATE_NO_WINDOW)
 
     stamp.write_text(PY_VERSION, encoding="ascii")
     return python
 
 
 def run_checked(cmd, message):
-    if subprocess.call(cmd) != 0:
+    if subprocess.call(cmd, creationflags=subprocess.CREATE_NO_WINDOW) != 0:
         raise RuntimeError(message)
 
 
@@ -292,6 +292,7 @@ def main():
 
     env = os.environ.copy()
     env["DICTATE_HOME"] = str(home)
+    env["WEBVIEW2_USER_DATA_FOLDER"] = str(home / "WebView2")
     env["HF_HOME"] = str(home / "models")          # keep HuggingFace downloads local
     # HuggingFace's Xet transfer backend stalls partway through large model
     # downloads on Windows; the plain HTTP path is slower in theory and finishes
@@ -305,10 +306,15 @@ def main():
     step(t("starting"))
     print()
     command = [str(python), str(appdir / "dictate.py"), *args]
-    from tray import run_in_tray
-    env["DICTATE_TRAY"] = "hidden" if hidden else "visible"
-    return run_in_tray(command, appdir, env, resource("microphone.ico"),
-                       t("title"), UI_LANG == "ru", hidden)
+    if hidden:
+        command.append("--tray")
+    result = subprocess.call([str(resource("dictate-ui.exe")), *command],
+                             cwd=appdir, env=env, creationflags=subprocess.CREATE_NO_WINDOW)
+    if result == 12:
+        raise RuntimeError("Dictate requires Microsoft Edge WebView2 Runtime.")
+    if result:
+        raise RuntimeError(f"Dictate UI exited with code {result}")
+    return result
 
 
 if __name__ == "__main__":

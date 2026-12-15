@@ -13,6 +13,7 @@
 
 В пакете `dictation/` собрана общая логика настольных версий.
 
+- `ui/` содержит общую оболочку Rust (Tao, Wry) и локальный интерфейс. Она запускает `dictate.py --worker` и общается с `dictation/studio.py` через JSON по стандартным потокам. Обработчик хранит 10 аудиозаписей в памяти и до 100 текстов в истории. В Windows сворачивание освобождает WebView и оставляет обработчик активным.
 - `cli.py` устанавливает зависимости выбранной платформы. `desktop.py` отвечает за настройки, запись звука, горячую клавишу и буфер обмена.
 - `windows_input.py` и `unix_input.py` реализуют захват комбинации, опрос клавиш и вставку через Ctrl+V или Cmd+V. `console.py` управляет консолью Windows.
 - `engine.py` выбирает CPU или CUDA и загружает Sherpa, GigaAM или Whisper. `filtering.py` применяет правила из `hallucinations.txt`. Движок и фильтр общие для сервера и локального режима.
@@ -28,7 +29,7 @@
 
 | Команда | Результат |
 |---|---|
-| `python build.py windows` | `platforms/windows/dist/Dictate.exe` и ZIP. На Windows нужны 64-битный Python, PyInstaller, Pillow и pystray |
+| `python build.py windows` | `platforms/windows/dist/Dictate.exe` и ZIP. На Windows нужны 64-битный Python, PyInstaller и Rust MSVC |
 | `python build.py linux` | `dist/Dictate-linux.tar.gz` со стартовым файлом `Start-Dictate.sh` |
 | `python build.py macos` | `dist/Dictate-macos.tar.gz` со стартовым файлом `Dictate.command` |
 | `cd android` и `./gradlew :app:assembleDebug` | `android/app/build/outputs/apk/debug/app-debug.apk`. В Windows используйте `gradlew.bat`. Нужны JDK 17 и Android SDK 35 |

@@ -16,21 +16,16 @@ model. Every later run starts in seconds.
 The interface follows the Windows display language: Russian on a Russian system,
 English everywhere else. `DICTATE_UI_LANG=ru` or `=en` overrides it.
 
-Each subsequent manual launch opens with a five-second window:
-
-```
-  Record key : RMB
-  Model      : GigaAM v3 e2e_rnnt
-  K — change key     M — change model     ENTER — start now
-```
-
-Ignore it and dictation starts on its own. The same thing is available as
-`--rebind` / `--remodel` for anyone who prefers flags.
+Open Settings to select the microphone, shortcut, model, CPU or NVIDIA GPU,
+and interface language. Hold the test button for up to ten seconds and use
+Play to check the input. The system WebView2 Runtime displays the UI.
+The history keeps 100 transcripts locally. The last ten clips stay in memory
+until exit. Disable history storage to delete the on-disk transcripts.
 
 | | |
 |---|---|
-| Change the hotkey | press `K` at startup, or `Dictate.exe --rebind` |
-| Switch the model | press `M` at startup, or `Dictate.exe --remodel` |
+| Change the hotkey | `Dictate.exe --rebind` |
+| Switch the model | `Dictate.exe --remodel` |
 | Run GigaAM on the GPU | `Dictate.exe --gpu` (see below) |
 | Remove everything | `Dictate.exe --uninstall` |
 | Start in the tray after setup | `Dictate.exe --tray` |
@@ -135,9 +130,9 @@ and packages plus a 312 MB model. Choosing the PyTorch backend instead takes it 
 1.8 GB, and `--gpu` to about 5 GB.
 
 Dictate runs with your current permissions. Hotkeys and pasting may fail
-in elevated windows. Add `--tray` to the Startup shortcut to skip the countdown
-and hide the console. Click the microphone to toggle the console or right-click
-it to exit. Minimizing hides the console in the tray. Closing the window exits Dictate.
+in elevated windows. Add `--tray` to the Startup shortcut to start hidden.
+Click the microphone to toggle the window or right-click it to exit.
+Minimizing hides the window in the tray. Closing the window exits Dictate.
 
 Windows SmartScreen will warn about an unsigned executable — "More info" →
 "Run anyway", or sign the binary yourself.
@@ -148,7 +143,7 @@ Windows SmartScreen will warn about an unsigned executable — "More info" →
 platforms/windows/
   bootstrap.py   launcher: tray mode, runtime setup, payload sync, app start
   build.py       downloads vendor files, drives PyInstaller
-  tray.py        notification icon and window lifecycle
+  ../../ui/      Rust window, tray icon and local WebView2 interface
   docs/          end-user note, copied next to the exe by build.py
   tools/         smoke test, benchmark, speech sample
   vendor/        embeddable CPython + get-pip.py (downloaded, not committed)
@@ -158,7 +153,8 @@ platforms/windows/
 Build:
 
 ```bash
-pip install pyinstaller pystray pillow
+pip install pyinstaller
+# Install Rust via rustup with MSVC build tools.
 python build.py windows
 ```
 
@@ -213,9 +209,6 @@ The EXE packages the root `dictate.py`, `dictation/` and `hallucinations.txt`.
   Whisper entry is `large-v3-turbo` (upstream's own default; its menu offered
   `large-v3`, which never matched). Without a GPU the menu says outright what
   picking Whisper costs.
-- **Reconfiguration without flags.** A five-second countdown at startup accepts
-  `K` for the hotkey and `M` for the model. Someone who double-clicks an exe
-  never discovers `--rebind`.
 - **Localization.** A `STRINGS` table plus `t()` in both `bootstrap.py` and
   `dictation/i18n.py`; language comes from `GetUserDefaultUILanguage()` and the
   launcher passes its answer down in `DICTATE_UI_LANG` so both processes agree.
@@ -225,8 +218,7 @@ The EXE packages the root `dictate.py`, `dictation/` and `hallucinations.txt`.
   `hallucinations.txt` stay in English. Keyboard key names come from the
   `keyboard` library and stay English too (`CTRL`, `SPACE`, `F8`); mouse buttons
   are translated, since "RMB" means nothing in Russian.
-- **Crash visibility.** `main()` is wrapped so a traceback survives to the
-  console instead of vanishing with the window.
+- **Crash visibility.** `main()` is wrapped so the launcher can show a dialog on startup failure.
 
 ### Launcher-side workarounds
 

@@ -35,11 +35,11 @@ cd dictate
 | 🐧 Linux   | `bash dictate.sh` |
 | 🍎 macOS   | `bash dictate.sh` |
 
-**При первом запуске:**
-1. Зажми желаемое комбо (например `Ctrl + Space`) — сохранится в `voice_key.json`
-2. Выбери модель: `[1]` GigaAM ONNX, `[2]` GigaAM PyTorch или `[3]` Whisper
+В настройках выберите модель и микрофон. Зажмите кнопку проверки до 10 секунд и прослушайте результат. Whisper и GigaAM PyTorch поддерживают режимы «Авто», CPU и GPU NVIDIA. GigaAM ONNX работает на CPU.
 
-Выбор запоминается. Зависимости только выбранной модели поставятся автоматически.
+Удерживайте Ctrl + Space для вставки в активное окно. Кнопка микрофона записывает фразу в историю. В истории есть поиск, раскрытие длинных фраз и копирование. До 100 фраз сохраняются открытым текстом в `history.json`. Сохранение отключается в настройках. Аудио последних 10 реплик хранится в памяти до выхода.
+
+Для сборки из исходников нужны Rust через rustup и системный компоновщик. На Debian установите `libwebkit2gtk-4.1-dev libgtk-3-dev`. На Windows нужны WebView2 и средства сборки MSVC. Консольный режим запускается командой `python dictate.py --console`.
 
 > Нужен Python 3.10+ установленный заранее.
 
@@ -47,9 +47,9 @@ cd dictate
 
 ## Сборки и Android
 
-Для Windows установите `pip install pyinstaller pystray pillow` и выполните `python build.py windows`.
+Для Windows установите `pip install pyinstaller` и выполните `python build.py windows`.
 Ключ `--tray` запускает EXE в трее. Сворачивание скрывает окно, крестик завершает программу.
-Команды `python build.py linux` и `python build.py macos` создают архивы с Python-скриптами запуска.
+Команды `python build.py linux` и `python build.py macos` включают готовый интерфейс на целевой ОС и исходники Rust при сборке на другой ОС.
 Сервер, Android-клиент и пути сборок описаны в [карте проекта](ARCHITECTURE.md).
 
 ## 🎯 Какую модель выбрать

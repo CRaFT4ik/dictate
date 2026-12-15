@@ -7,3 +7,8 @@ __pycache__/
 /models/
 /dist/
 /android/.kotlin/
+
+/ui/target/
+/history.json
+/history.tmp
+/voice_key.tmp

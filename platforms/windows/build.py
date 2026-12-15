@@ -4,7 +4,7 @@ Builds Dictate.exe.
     python build.py            # download vendor files if missing, then build
     python build.py --clean    # also wipe dist/ and the PyInstaller work dir
 
-Requires PyInstaller, Pillow, pystray and a 64-bit Windows Python (any version — the exe carries
+Requires PyInstaller, Cargo and a 64-bit Windows Python (any version — the exe carries
 its own embeddable interpreter, so the build Python is only a packaging tool).
 """
 
@@ -57,7 +57,7 @@ VCRT_FILES = (
 SYSTEM32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
 
 EXCLUDES = [
-    "numpy", "tkinter", "unittest", "test", "lib2to3", "pydoc_data",
+    "PIL", "numpy", "tkinter", "unittest", "test", "lib2to3", "pydoc_data",
     "sqlite3", "xmlrpc", "distutils", "setuptools", "pip",
 ]
 
@@ -107,7 +107,10 @@ def build(clean):
         for d in (DIST, WORK):
             shutil.rmtree(d, ignore_errors=True)
 
+    ui = PROJECT / "ui"
+    subprocess.run(["cargo", "build", "--locked", "--release"], cwd=ui, check=True)
     data = [
+        ui / "target/release/dictate-ui.exe",
         VENDOR / PY_ZIP,
         VENDOR / "get-pip.py",
         ROOT / "microphone.ico",
@@ -145,6 +148,7 @@ def build(clean):
 
     # Ship the end-user note beside the exe. It lives in docs/ so that
     # --clean, which wipes dist/, cannot eat it.
+    shutil.copyfile(ui / "fonts/Manrope-OFL.txt", DIST / "Manrope-OFL.txt")
     for note in DOCS.glob("*.txt"):
         shutil.copyfile(note, DIST / note.name)
 

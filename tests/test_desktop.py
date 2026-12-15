@@ -28,6 +28,10 @@ def test_unix_package(tmp_path, monkeypatch, target, launcher):
             entry = archive.getmember("Dictate/" + filename)
             assert entry.mode & 0o111
             assert b"\r" not in archive.extractfile(entry).read()
+        assert len(names) == len(set(names))
+        assert "Dictate/platforms/windows/microphone.ico" in names
+        assert "Dictate/ui/src/main.rs" in names
+        assert "Dictate/ui/fonts/Manrope-OFL.txt" in names
         assert "Dictate/voice_key.json" not in names
         assert "Dictate/dictation/engine.py" in names
         assert "Dictate/hallucinations.txt" in names

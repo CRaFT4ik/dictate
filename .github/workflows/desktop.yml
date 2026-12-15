@@ -24,15 +24,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev
       - run: python -m pip install pytest numpy flask requests
       - run: python -m pytest -q
       - if: runner.os == 'Windows'
-        run: python -m pip install pyinstaller pystray pillow
+        run: python -m pip install pyinstaller
       - run: python build.py ${{ matrix.target }}
       - if: runner.os != 'Windows'
         shell: bash
         run: |
           tar -xzf "dist/Dictate-${{ matrix.target }}.tar.gz" -C "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/Dictate"
+          test -x ./dictate-ui
           "./${{ matrix.launcher }}" --help
           .venv/bin/python -c 'from dictation import engine, filtering'
