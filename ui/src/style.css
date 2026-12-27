@@ -286,9 +286,6 @@ canvas {
 .under button {
   gap: 7px;
 }
-#shortcut {
-  padding-left: 0;
-}
 kbd {
   font: inherit;
   font-weight: 600;
@@ -669,6 +666,38 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px;
   gap: 12px;
+}
+#modelUpdate {
+  margin-top: 10px;
+  padding: 8px 10px;
+  gap: 9px;
+  background: #e4f5ed;
+  color: #155945;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 550;
+}
+#modelUpdate svg {
+  width: 17px;
+  flex: none;
+}
+#modelUpdate span {
+  flex: 1;
+}
+#updateModel {
+  background: var(--green);
+  color: white;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+#updateModel:hover {
+  background: #055e4b;
+}
+#modelUpdate[data-status="failed"] {
+  background: #fbeada;
+  color: #86412a;
 }
 .sound {
   margin-top: 8px;

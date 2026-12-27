@@ -71,6 +71,11 @@
   <div><label for="compute" data-i="compute"></label>
   <select id="compute"><option value="auto" data-i="automatic"></option><option value="cpu">CPU</option><option value="gpu">GPU · NVIDIA</option></select></div></div>
   <small id="modelNote"></small>
+  <div id="modelUpdate" class="row" hidden>
+   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+   <span role="status"></span>
+   <button type="button" id="updateModel"></button>
+  </div>
   <label for="keys" data-i="shortcut"></label>
   <button type="button" id="keys"></button>
   <small data-i="keyNote"></small>

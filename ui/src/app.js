@@ -2,6 +2,11 @@
 const $ = (id) => document.getElementById(id);
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
 const labels = {
+  available: ["Доступно обновление модели", "Model update available"],
+  update: ["Обновить", "Update"],
+  updating: ["Скачиваем и проверяем обновление…", "Downloading and verifying update…"],
+  updated: ["Модель обновлена. Сохраните настройки для запуска.", "Model updated. Save settings to start it."],
+  updateFailed: ["Не удалось обновить модель", "Model update failed"],
   preRoll: ["Захватывать 300 мс до нажатия", "Include 300 ms before pressing Record"],
   preRollHint: [
     "Микрофон остаётся включённым и в трее. Буфер обновляется в памяти.",
@@ -43,7 +48,9 @@ const labels = {
   ready: ["Начать запись", "Start recording"],
   recording: ["Идёт запись", "Recording"],
   stop: ["Завершить запись", "Finish recording"],
-  loading: ["Загружаем модель", "Loading model"],
+  loading: ["Подготовка модели", "Preparing model"],
+  downloading: ["Скачиваем модель", "Downloading model"],
+  localModel: ["Запускаем модель", "Starting model"],
   waiting: ["Подготовка", "Getting ready"],
   processing: ["Распознаём речь", "Transcribing"],
   setup: ["Выберите модель", "Select a model"],
@@ -52,7 +59,9 @@ const labels = {
   startHint: ["Нажмите на микрофон или удерживайте", "Click the mic or hold"],
   recordHint: ["Нажмите на квадрат для остановки", "Click the square to stop"],
   release: ["Отпустите клавиши для завершения", "Release the shortcut to finish"],
-  loadHint: ["При первом запуске файлы загружаются из интернета", "First launch downloads model files"],
+  loadHint: ["Проверяем файлы на устройстве", "Checking local files"],
+  localHint: ["Используем файлы с диска", "Using local model files"],
+  downloadHint: ["Скачиваем недостающие файлы", "Downloading missing files"],
   workHint: ["Обработка на этом устройстве", "Processing on this device"],
   setupHint: ["Откройте настройки, чтобы начать", "Open settings to begin"],
   search: ["Поиск по истории", "Search history"],
@@ -100,6 +109,10 @@ const labels = {
   ],
   silent: ["Речь не распознана. Попробуйте ещё раз.", "No speech detected. Try again."],
   storage: ["Не удалось сохранить историю на диске.", "Could not save history to disk."],
+  pasteFailed: [
+    "Не удалось вставить весь текст. Скопируйте фразу из истории.",
+    "Could not insert the full text. Copy it from history.",
+  ],
   saveHint: ["В историю", "Save to history"],
   auto: ["Вставка по горячей клавише", "Paste via shortcut"],
 };
@@ -267,7 +280,10 @@ function render() {
   $("record").innerHTML = icon(rec ? "stop" : "mic");
   tip($("record"), t(rec ? "stop" : "ready"));
   $("cancel").hidden = !rec;
-  $("prompt").textContent = t(mode);
+  const loadPhase = mode === "loading" ? state.loadPhase : null;
+  $("prompt").textContent = t(
+    loadPhase === "downloading" ? "downloading" : loadPhase === "local" ? "localModel" : mode,
+  );
   $("hint").textContent =
     mode === "ready"
       ? t("startHint") + " " + combo(c.keys).replaceAll(" ", "\u00a0")
@@ -279,7 +295,7 @@ function render() {
               setup: "setupHint",
               error: "setupHint",
               processing: "workHint",
-              loading: "loadHint",
+              loading: loadPhase === "downloading" ? "downloadHint" : loadPhase === "local" ? "localHint" : "loadHint",
             }[mode],
           );
   for (const id of ["engine", "shortcut", "settings"]) $(id).disabled = busy || !state.models;
@@ -319,7 +335,28 @@ function settings() {
   syncForm();
   send("pause", { value: true });
   $("prefs").showModal();
+  checkSelectedModel();
 }
+let updateState = "";
+function showUpdate(status) {
+  updateState = status;
+  const row = $("modelUpdate");
+  const button = $("updateModel");
+  row.hidden = !["available", "updating", "updated", "failed"].includes(status);
+  row.dataset.status = status;
+  row.querySelector("span").textContent = t(status === "failed" ? "updateFailed" : status);
+  button.hidden = !["available", "failed"].includes(status);
+  button.textContent = t(status === "failed" ? "retry" : "update");
+  $("form").querySelector(".primary").disabled = status === "updating";
+}
+function checkSelectedModel() {
+  showUpdate("");
+  send("checkModel", { model: $("models").value });
+}
+$("updateModel").onclick = () => {
+  showUpdate("updating");
+  send("updateModel", { model: $("models").value });
+};
 function syncForm() {
   $("compute").disabled = state.models[$("models").value][0] === "sherpa";
   if ($("compute").disabled) $("compute").value = "cpu";
@@ -377,12 +414,14 @@ $("keys").onmousedown = (e) => capture(e, true);
 $("keys").oncontextmenu = (e) => e.preventDefault();
 $("language").onchange = () => {
   locale($("language").value);
+  showUpdate(updateState);
   $("microphone").options[0].text = t("system");
   syncForm();
 };
 $("models").onchange = () => {
   $("compute").value = "auto";
   syncForm();
+  checkSelectedModel();
 };
 $("keep").onchange = syncForm;
 let testing = false;
@@ -571,7 +610,9 @@ function animate() {
 }
 window.onresize = document.onvisibilitychange = animate;
 window.receive = (data) => {
-  if (data.event === "devices") populateDevices(data.items);
+  if (data.event === "modelUpdate") {
+    if ($("prefs").open && data.model === $("models").value) showUpdate(data.status);
+  } else if (data.event === "devices") populateDevices(data.items);
   else if (data.event === "meter") meter(data.peak);
   else if (data.event === "tested") resetProbe(data);
   else if (data.event === "level") {

@@ -49,6 +49,7 @@ def session(tmp_path, monkeypatch):
         HallucinationFilter=HallucinationFilter,
         is_combo_pressed=Mock(return_value=False),
         safe_paste=Mock(),
+        paste_target=Mock(return_value=(41, 42)),
         engine=SimpleNamespace(load_model=Mock(return_value=model)),
         MODELS={"1": ("sherpa", "gigaam-v3-e2e", "GigaAM")},
         copykitten=Mock(),
@@ -117,11 +118,20 @@ def test_levels_and_text_and_playback(session):
 
 def test_hotkey_pastes_once_and_filter_skips_empty(session):
     record(session, True)
-    session.d.safe_paste.assert_called_once_with("Привет.")
+    session.d.safe_paste.assert_called_once_with("Привет.", target=(41, 42))
     session.model.recognize.return_value = "Спасибо за просмотр!"
     record(session, True)
     assert len(session.history) == 1
     assert session.message == "silent"
+    session.d.safe_paste.assert_called_once()
+
+
+def test_failed_insertion_keeps_transcript_without_touching_clipboard(session):
+    session.d.safe_paste.side_effect = OSError("partial input")
+    record(session, True)
+    assert session.message == "pasteFailed"
+    assert session.history[0]["text"] == "Привет."
+    assert not session.d.copykitten.mock_calls
     session.d.safe_paste.assert_called_once()
 
 
@@ -216,7 +226,9 @@ def test_device_probe_and_gpu(session):
                 microphone="Mic · Audio",
             )
         )
-        session.d.engine.load_model.assert_called_with("whisper", "turbo", gpu=flag)
+        session.d.engine.load_model.assert_called_with(
+            "whisper", "turbo", gpu=flag, status=session.load_status
+        )
         if flag:
             assert session.message == "fallback"
     record(session)
@@ -289,10 +301,14 @@ def test_capture_boundaries(session, hotkey):
     for _ in range(8):
         sd.push(0.75)
 
+    remaining = iter([-0.25] * 25 + [0.0] * 15)
+
     def deliver_tail(timeout):
-        assert timeout <= 0.4
-        for _ in range(5):
-            sd.push(-0.25)
+        assert timeout <= 0.75
+        for value in remaining:
+            sd.push_block(value)
+            if session.tail_done.is_set():
+                break
         assert session.tail_done.is_set()
         return True
 
@@ -303,7 +319,9 @@ def test_capture_boundaries(session, hotkey):
     else:
         session.command(dict(action="stop"))
     (audio,) = session.model.recognize.call_args.args
-    expected = np.repeat([i / 16 for i in range(4, 10)] + [0.75] * 8 + [-0.25] * 5, 800)
+    expected = np.repeat(
+        [i / 16 for i in range(4, 10)] + [0.75] * 8 + [-0.25] * 5 + [0] * 3, 800
+    )
     np.testing.assert_array_equal(audio, expected)
     np.testing.assert_array_equal(
         session.clips[session.started], np.rint(expected * 32767)
@@ -339,10 +357,96 @@ def test_cold_input_includes_delayed_samples_at_48k(session):
     session.start(False)
     for _ in range(8):
         sd.push(0.25)
-    session.tail_done.wait.side_effect = lambda timeout: [
-        sd.push(-0.5) for _ in range(5)
-    ]
+
+    def deliver(timeout):
+        for i in range(5):
+            sd.push(-0.5 if i < 2 else 0)
+        return True
+
+    session.tail_done.wait.side_effect = deliver
     session.finish()
     (audio,) = session.model.recognize.call_args.args
-    np.testing.assert_array_equal(audio, np.repeat([0.25] * 8 + [-0.5] * 5, 800))
+    np.testing.assert_array_equal(
+        audio, np.repeat([0.25] * 8 + [-0.5] * 2 + [0] * 3, 800)
+    )
     assert session.stream is None
+
+
+def test_wasapi_prepared_but_stopped_until_hotkey(session):
+    sd = session.d.sd
+    session.config["microphone"] = "Mic"
+    session.devices = {"Mic": 7}
+    session.input_formats = {7: 48000}
+    sd.InputStream = Mock(wraps=sd.InputStream)
+    session.tick()
+    session.tick()
+    assert session.prepared is sd.stream and session.stream is None
+    assert not session.buffering and not session.blocks and not session.lead
+    sd.stream.start.assert_not_called()
+    session.d.is_combo_pressed.return_value = True
+    session.tick()
+    sd.stream.start.assert_called_once()
+    sd.InputStream.assert_called_once()
+    sd.push_block(0.5)
+    assert session.blocks[0].size == 480
+    session.finish(cancel=True)
+    sd.stream.close.assert_called_once()
+    session.d.is_combo_pressed.return_value = False
+    session.tick()
+    session.command(dict(action="pause", value=True))
+    assert session.prepared is None and session.stream is None
+    assert sd.stream.close.call_count == 2
+
+
+def test_stale_wasapi_handle_reopens_on_press(session):
+    session.config["microphone"] = "Mic"
+    session.devices = {"Mic": 7}
+    session.input_formats = {7: 48000}
+    session.tick()
+    session.prepared.start.side_effect = [RuntimeError("Device invalidated"), None]
+    session.start(False)
+    assert session.mode == "recording" and session.stream.start.call_count == 2
+    session.finish(cancel=True)
+
+
+@pytest.mark.parametrize("speech,expected", [(0, 25), (22, 37), (38, 53), (100, 60)])
+def test_tail_waits_for_quiet_but_is_bounded(session, speech, expected):
+    session.start(False)
+    sd = session.d.sd
+    for _ in range(10):
+        sd.push(0.0)
+    tail = iter([0.05] * speech + [0.0001] * 60)
+
+    def advance(timeout):
+        for value in tail:
+            sd.push_block(value)
+            if session.tail_done.is_set():
+                return True
+        pytest.fail("tail did not terminate")
+
+    session.tail_done.wait.side_effect = advance
+    session.finish()
+    (audio,) = session.model.recognize.call_args.args
+    assert len(audio) == (50 + expected) * 160
+
+
+@pytest.mark.parametrize(
+    "length,peak,gain,pad",
+    [
+        (16000, 0.001, 1, 300),
+        (16000, 0.1, 6, 300),
+        (16000, 0.9, 1, 300),
+        (48000, 0.1, 1, 100),
+    ],
+)
+def test_whisper_short_clip_preserves_source(length, peak, gain, pad):
+    from dictation.engine import Recognizer
+
+    model = Mock()
+    model.transcribe.return_value = ([], None)
+    audio = np.full(length, -peak, dtype=np.float32)
+    Recognizer("whisper", "cpu", model).recognize(audio)
+    sent = model.transcribe.call_args.args[0]
+    np.testing.assert_allclose(audio, -peak)
+    np.testing.assert_allclose(sent, -peak * gain)
+    assert model.transcribe.call_args.kwargs["vad_parameters"]["speech_pad_ms"] == pad

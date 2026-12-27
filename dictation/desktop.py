@@ -268,7 +268,20 @@ def _clipboard_restore(snapshot):
         pass
 
 
-def safe_paste(text):
+def paste_target():
+    if os.name == "nt":
+        from .windows_text import paste_target as focused_window
+
+        return focused_window()
+    return None
+
+
+def safe_paste(text, *, target):
+    if os.name == "nt":
+        from .windows_text import insert_text
+
+        return insert_text(text, target)
+
     snapshot = _clipboard_snapshot()
     copykitten.copy(text)
     time.sleep(0.03)
@@ -302,7 +315,7 @@ def filter_and_paste(raw_text, prev_text, halluc_filter):
         return prev_text
 
     prefix = " " if prev_text else ""
-    safe_paste(prefix + clean_text)
+    safe_paste(prefix + clean_text, target=paste_target())
     print(clean_text, end=" ", flush=True)
     return prev_text + prefix + clean_text
 

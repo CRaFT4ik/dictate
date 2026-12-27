@@ -15,7 +15,7 @@
 
 - `ui/` содержит общую оболочку Rust (Tao, Wry) и локальный интерфейс. Она запускает `dictate.py --worker` и общается с `dictation/studio.py` через JSON по стандартным потокам. Обработчик хранит 10 аудиозаписей в памяти и до 100 текстов в истории. В Windows сворачивание освобождает WebView и оставляет обработчик активным.
 - `cli.py` устанавливает зависимости выбранной платформы. `desktop.py` отвечает за настройки, запись звука, горячую клавишу и буфер обмена.
-- `windows_input.py` и `unix_input.py` реализуют захват комбинации, опрос клавиш и вставку через Ctrl+V или Cmd+V. `console.py` управляет консолью Windows.
+- `windows_input.py` и `unix_input.py` отслеживают горячие клавиши. В Windows `windows_text.py` проверяет фокус и вводит текст через EM_REPLACESEL или SendInput без обращения к буферу обмена. В Linux и macOS используется Ctrl+V или Cmd+V. `console.py` управляет консолью Windows.
 - `engine.py` выбирает CPU или CUDA и загружает Sherpa, GigaAM или Whisper. `filtering.py` применяет правила из `hallucinations.txt`. Движок и фильтр общие для сервера и локального режима.
 - `remote.py` и корневой `wav_utils.py` передают WAV с одним каналом, 16 кГц, PCM16. `GET /health` сообщает готовность и модель. `POST /transcribe` возвращает `text`, `words` и `duration_sec`. Фильтрация выполняется на сервере один раз.
 - `settings.py` задаёт пути и язык распознавания Whisper (`DICTATE_LANG`). `i18n.py` хранит строки интерфейса (`DICTATE_UI_LANG=ru|en`).

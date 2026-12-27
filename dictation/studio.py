@@ -9,6 +9,7 @@ import threading
 import time
 from collections import deque
 
+from . import model_updates
 from .settings import CONFIG_FILE, DICTATE_HOME, FS, HALLUC_FILE
 
 LIMIT = 100
@@ -16,6 +17,8 @@ CLIP_LIMIT = 10
 BLOCKS_PER_SECOND = 100
 LEAD_BLOCKS = BLOCKS_PER_SECOND * 3 // 10
 TAIL_BLOCKS = BLOCKS_PER_SECOND // 4
+QUIET_BLOCKS = BLOCKS_PER_SECOND * 15 // 100
+MAX_TAIL_BLOCKS = BLOCKS_PER_SECOND * 6 // 10
 TEST_BLOCKS = 10 * BLOCKS_PER_SECOND
 MIN_BLOCKS = BLOCKS_PER_SECOND * 3 // 10
 MAX_BLOCKS = 300 * BLOCKS_PER_SECOND
@@ -159,11 +162,14 @@ class Session:
         self.probe = None
         self.testing = False
         self.stream = None
+        self.prepared = None
+        self.prepare_failed = False
         self.blocks = []
         self.lead = deque(maxlen=LEAD_BLOCKS)
         self.input_lock = threading.Lock()
         self.tail_done = threading.Event()
         self.tail_target = None
+        self.recent_peaks = deque(maxlen=BLOCKS_PER_SECOND)
         self.buffering = False
         self.warm_failed = False
         self.playing = None
@@ -171,11 +177,16 @@ class Session:
         self.held = False
         self.message = ""
         self.started = 0
+        self.load_phase = None
+        self.update_results = queue.SimpleQueue()
+        self.updates = {}
+        self.refresh_models = set()
 
     def snapshot(self):
         emit(
             "state",
             mode=self.mode,
+            loadPhase=self.load_phase if self.mode == "loading" else None,
             config=self.config,
             history=self.history,
             playable=list(self.clips),
@@ -188,15 +199,20 @@ class Session:
             device=self.model.device if self.model else "",
         )
 
+    def load_status(self, phase):
+        self.load_phase = phase
+        self.snapshot()
+
     def load(self):
         self.mode, self.message = "loading", ""
-        self.snapshot()
         self.model = None
+        self.load_status("checking")
         try:
             self.model = self.d.engine.load_model(
                 self.config["backend"],
                 self.config["model_name"],
                 gpu={"auto": None, "cpu": False, "gpu": True}[self.config["compute"]],
+                status=self.load_status,
             )
             if self.config["compute"] == "gpu" and self.model.device != "cuda":
                 self.message = "fallback"
@@ -232,6 +248,7 @@ class Session:
         self.close_input()
         self.warm_failed = False
         self.config["pre_roll"] = bool(cmd.get("pre_roll", False))
+        self.prepare_failed = False
         self.config.update(compute=compute, microphone=cmd.get("microphone", ""))
         self.config.update(
             keys=keys,
@@ -244,10 +261,45 @@ class Session:
         self.persist()
         self.paused = False
         self.held = True
-        if changed or not self.model:
+        if changed or not self.model or cmd["model"] in self.refresh_models:
             self.load()
+            if self.mode == "ready":
+                self.refresh_models.discard(cmd["model"])
+                if self.updates.get(cmd["model"], (None,))[0] == "updated":
+                    self.updates[cmd["model"]] = ("current", None, time.monotonic())
         else:
             self.snapshot()
+
+    def request_update(self, model, install):
+        if not self.paused or model not in self.d.MODELS:
+            return
+        backend, name, _ = self.d.MODELS[model]
+        state, plan, checked = self.updates.get(model, ("", None, 0))
+        if state in ("checking", "updating") or (
+            not install and time.monotonic() - checked < 900 and state
+        ):
+            emit("modelUpdate", model=model, status=state)
+            return
+        if install and not plan:
+            return
+        state = "updating" if install else "checking"
+        self.updates[model] = (state, plan, checked)
+        emit("modelUpdate", model=model, status=state)
+
+        def run_update():
+            try:
+                if install:
+                    model_updates.install(plan)
+                    result = ("updated", None)
+                else:
+                    available = model_updates.check(backend, name)
+                    result = ("available" if available else "current", available)
+            except Exception:
+                # Offline checks should not interrupt dictation or discard a retry.
+                result = ("failed", plan) if install else ("", None)
+            self.update_results.put((model, *result))
+
+        threading.Thread(target=run_update, daemon=True).start()
 
     def stop_audio(self):
         if self.playing is not None:
@@ -306,6 +358,9 @@ class Session:
         return sorted(devices, key=str.casefold)
 
     def close_input(self):
+        if self.prepared is not None:
+            self.prepared.close()
+            self.prepared = None
         if self.stream is not None:
             self.stream.close()
             self.stream = None
@@ -313,20 +368,45 @@ class Session:
         self.buffering = False
         self.tail_target = None
 
-    def drain_tail(self):
-        # Wait for actual samples, with a deadline for disconnected devices.
-        self.tail_done.clear()
+    def drain_tail(self, *, adaptive=False):
+        # A processed input can still be delivering speech after key-up.
+        # Extend only for recent activity, bounded even in continuous noise.
         with self.input_lock:
-            self.tail_target = len(self.blocks) + TAIL_BLOCKS
-        self.tail_done.wait(timeout=0.4)
+            released = len(self.blocks)
+            peaks = sorted(self.recent_peaks)
+        floor = peaks[len(peaks) // 10] if peaks else 0
+        threshold = max(0.002, min(0.015, 3 * floor))
+        target = released + TAIL_BLOCKS
+        limit = released + MAX_TAIL_BLOCKS
+        deadline = time.monotonic() + MAX_TAIL_BLOCKS / BLOCKS_PER_SECOND + 0.15
+        while True:
+            with self.input_lock:
+                count = len(self.blocks)
+                if count >= target:
+                    if not adaptive or count >= limit:
+                        return
+                    quiet = 0
+                    for peak in reversed(self.recent_peaks):
+                        if peak >= threshold:
+                            break
+                        quiet += 1
+                    if quiet >= QUIET_BLOCKS:
+                        return
+                    target = min(limit, count + QUIET_BLOCKS - quiet)
+                self.tail_done.clear()
+                self.tail_target = target
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self.tail_done.wait(timeout=remaining):
+                return
 
-    def open_input(self, microphone, *, buffering=False):
+    def create_input(self, microphone, *, buffering=False):
         if microphone and microphone not in self.devices:
             self.microphones()
             if microphone not in self.devices:
                 raise ValueError("missingMic")
         device = self.devices.get(microphone)
         self.blocks = []
+        self.recent_peaks.clear()
         self.buffering = buffering
         self.levels = queue.SimpleQueue()
         sd = self.d.sd
@@ -351,16 +431,18 @@ class Session:
                     self.lead.append(block)
                     return
                 self.blocks.append(block)
+                level = float(self.d.np.max(self.d.np.abs(block)))
+                self.recent_peaks.append(level)
                 count = len(self.blocks)
                 if self.tail_target is not None and count >= self.tail_target:
                     self.tail_done.set()
             # Report the first block immediately, then combine peaks per UI frame.
-            peak = max(peak, float(self.d.np.max(self.d.np.abs(block))))
+            peak = max(peak, level)
             if count % 3 == 1:
                 self.levels.put(peak)
                 peak = 0.0
 
-        stream = sd.InputStream(
+        return sd.InputStream(
             device=device,
             samplerate=rate,
             channels=1,
@@ -369,12 +451,32 @@ class Session:
             latency="low",
             callback=callback,
         )
+
+    def open_input(self, microphone, *, buffering=False):
+        stream = self.create_input(microphone, buffering=buffering)
         try:
             stream.start()
         except Exception:
             stream.close()
             raise
         self.stream = stream
+
+    def prepare_input(self):
+        # A stopped WASAPI stream negotiates the format but delivers no audio.
+        # Leave the system default unresolved until the actual button press.
+        microphone = self.config["microphone"]
+        if not microphone or self.prepare_failed or self.prepared is not None:
+            return
+        try:
+            if microphone not in self.devices:
+                self.microphones()
+            if self.devices.get(microphone) not in self.input_formats:
+                self.prepare_failed = True
+                return
+            self.prepared = self.create_input(microphone)
+        except Exception:
+            # Optional optimization. Retry normally when the user presses Record.
+            self.prepare_failed = True
 
     def end_test(self, discard=False):
         if self.playing == "test":
@@ -425,8 +527,17 @@ class Session:
         if self.buffering and self.stream.active:
             with self.input_lock:
                 self.blocks = list(self.lead)
+                self.recent_peaks.clear()
                 self.lead.clear()
                 self.buffering = False
+        elif self.prepared is not None:
+            self.stream, self.prepared = self.prepared, None
+            try:
+                self.stream.start()
+            except Exception:
+                self.close_input()
+                self.prepare_failed = True
+                self.open_input(self.config["microphone"])
         else:
             self.close_input()
             self.open_input(self.config["microphone"])
@@ -434,10 +545,11 @@ class Session:
         self.snapshot()
 
     def finish(self, cancel=False):
+        target = self.d.paste_target() if self.by_key and not cancel else None
         if not cancel:
             self.mode = "processing"
             self.snapshot()
-            self.drain_tail()
+            self.drain_tail(adaptive=True)
         if self.config["pre_roll"] and not self.warm_failed and self.stream.active:
             with self.input_lock:
                 self.tail_target = None
@@ -464,11 +576,11 @@ class Session:
                             np.arange(len(audio)),
                             audio,
                         ).astype(np.float32)
-                self.transcribe(audio)
+                self.transcribe(audio, target)
         self.mode = "ready"
         self.snapshot()
 
-    def transcribe(self, audio):
+    def transcribe(self, audio, target=None):
         text, _ = self.filters.check(self.model.recognize(audio))
         if not text:
             self.message = "silent"
@@ -489,7 +601,10 @@ class Session:
             self.message = "storage"
         # Button recordings belong to the history. Only push-to-talk targets another app.
         if self.by_key:
-            self.d.safe_paste(text)
+            try:
+                self.d.safe_paste(text, target=target)
+            except OSError:
+                self.message = "pasteFailed"
 
     def command(self, cmd):
         action = cmd.get("action")
@@ -522,6 +637,8 @@ class Session:
             and self.mode != "recording"
         ):
             self.test_command(cmd)
+        elif action in ("checkModel", "updateModel"):
+            self.request_update(cmd.get("model"), action == "updateModel")
         elif action == "copy":
             item = next((r for r in self.history if r["id"] == cmd["id"]), None)
             if item:
@@ -551,6 +668,12 @@ class Session:
             self.snapshot()
 
     def tick(self):
+        while not self.update_results.empty():
+            model, status, plan = self.update_results.get_nowait()
+            self.updates[model] = (status, plan, time.monotonic())
+            if status == "updated":
+                self.refresh_models.add(model)
+            emit("modelUpdate", model=model, status=status)
         if self.testing:
             while not self.levels.empty():
                 emit("meter", peak=self.levels.get_nowait())
@@ -592,6 +715,8 @@ class Session:
                 self.warm_failed = True
                 self.message = "warmFailed"
             self.snapshot()
+        elif not self.config["pre_roll"] and not self.playing and self.stream is None:
+            self.prepare_input()
         self.held = pressed
 
     def loop(self):

@@ -293,7 +293,7 @@ def main():
     env = os.environ.copy()
     env["DICTATE_HOME"] = str(home)
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(home / "WebView2")
-    env["HF_HOME"] = str(home / "models")          # keep HuggingFace downloads local
+    env.setdefault("HF_HOME", str(home / "models"))
     # HuggingFace's Xet transfer backend stalls partway through large model
     # downloads on Windows; the plain HTTP path is slower in theory and finishes
     # in practice. Set HF_HUB_DISABLE_XET=0 yourself to opt back in.

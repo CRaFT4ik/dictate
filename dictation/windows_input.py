@@ -1,4 +1,4 @@
-"""Windows global hotkeys and clipboard insertion."""
+"""Windows global hotkeys."""
 
 import time
 
@@ -46,7 +46,3 @@ def read_key():
         event = keyboard.read_event(suppress=False)
         if event.event_type == "down":
             return event.name
-
-
-def paste():
-    keyboard.press_and_release("ctrl+v")

@@ -1,5 +1,6 @@
 """Regression tests that need neither a GPU nor a microphone."""
 
+import hashlib
 import subprocess
 import sys
 import tarfile
@@ -9,11 +10,40 @@ import numpy as np
 import pytest
 
 import build
-from dictation import engine
+from dictation import engine, model_cache, model_updates
 from dictation.filtering import HallucinationFilter
 from dictation.settings import HALLUC_FILE
 from server import create_app
 from wav_utils import encode_wav
+
+
+def test_sherpa_update_only_replaces_changed_files(tmp_path, monkeypatch):
+    monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    monkeypatch.setattr(model_cache, "model_dirs", lambda: [tmp_path])
+    root = tmp_path / "gigaam-v3-sherpa"
+    root.mkdir()
+    digest = hashlib.sha256(b"old").hexdigest()
+    monkeypatch.setattr(engine, "SHERPA_FILES", {"weights": (3, digest), "tokens": (3, digest)})
+    for name in engine.SHERPA_FILES:
+        (root / name).write_bytes(b"old")
+    (root / ".verified").write_text(engine._sherpa_expected_stamp())
+    assets = [{"name": n, "size": 3, "digest": "sha256:" + digest} for n in engine.SHERPA_FILES]
+    monkeypatch.setattr(model_updates, "_metadata", lambda url: {"assets": assets})
+    assert model_updates.check("sherpa", "test") is None
+    assets[1]["digest"] = "sha256:" + hashlib.sha256(b"new").hexdigest()
+    plan = model_updates.check("sherpa", "test")
+    assert engine.installed_sherpa() == root
+    monkeypatch.setattr(engine, "SHERPA_BASE_URL", tmp_path.as_uri())
+    (tmp_path / "tokens").write_bytes(b"bad")
+    with pytest.raises(RuntimeError, match="checksum"):
+        model_updates.install(plan)
+    assert engine.installed_sherpa() == root
+    (tmp_path / "tokens").write_bytes(b"new")
+    model_updates.install(plan)
+    updated = engine.installed_sherpa()
+    assert (updated / "tokens").read_bytes() == b"new"
+    assert (updated / "weights").read_bytes() == b"old"
+    assert model_updates.check("sherpa", "test") is None
 
 
 @pytest.mark.parametrize("target, launcher", [
@@ -60,6 +90,7 @@ def test_gpu_fallback(monkeypatch):
     monkeypatch.setattr(engine, "ensure_deps", lambda *args: None)
     monkeypatch.setattr(engine, "has_nvidia_gpu", lambda: True)
     monkeypatch.setattr(engine, "_enable_nvidia_dlls", lambda: None)
+    monkeypatch.setattr(engine.model_cache, "whisper", lambda name, status: name)
     monkeypatch.setattr(engine, "_load_whisper", loader)
     model = engine.load_model("whisper", "test")
     assert attempted == ["cuda", "cpu"]

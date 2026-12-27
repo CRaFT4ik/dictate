@@ -7,9 +7,10 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
+from . import model_cache
 from .dependencies import ensure_deps
 from .i18n import t
-from .settings import DICTATE_HOME, FS, LANGUAGE
+from .settings import FS, LANGUAGE
 
 WHISPER_DEPS = [
     ("faster_whisper", "faster-whisper"),
@@ -41,7 +42,6 @@ SHERPA_FILES = {
     "gigaam_v3_e2e_rnnt_tokens.txt": (
         13353, "7ddf22514c42c531358182c81446a8159771e9921019f09ae743ea622d40221d"),
 }
-SHERPA_DIR = os.path.join(DICTATE_HOME, "models", "gigaam-v3-sherpa")
 SHERPA_FEATURE_DIM = 64      # GigaAM uses 64 mel bins; sherpa defaults to 80
 
 # ctranslate2 loads cuBLAS/cuDNN at runtime but does not depend on them,
@@ -132,9 +132,9 @@ def _downgrade_transformers_v5():
     sys.exit(0)
 
 
-def _sherpa_model_ready():
+def _sherpa_model_ready(directory):
     """All four files present at the right size, and verified at least once."""
-    stamp = os.path.join(SHERPA_DIR, ".verified")
+    stamp = os.path.join(directory, ".verified")
     if not os.path.exists(stamp):
         return False
     try:
@@ -144,7 +144,7 @@ def _sherpa_model_ready():
     except OSError:
         return False
     for name, (size, _) in SHERPA_FILES.items():
-        path = os.path.join(SHERPA_DIR, name)
+        path = os.path.join(directory, name)
         if not os.path.exists(path) or os.path.getsize(path) != size:
             return False
     return True
@@ -182,23 +182,53 @@ def _download_verified(url, dst, size, sha):
     os.replace(tmp, dst)
 
 
-def _ensure_sherpa_model():
+def installed_sherpa():
+    for root in model_cache.model_dirs():
+        directory = root / "gigaam-v3-sherpa"
+        revision = model_cache.selected_version(directory, "sherpa")
+        if revision:
+            selected = directory / "versions" / revision
+            if (selected / ".verified").is_file() and all(
+                (selected / name).is_file() for name in SHERPA_FILES
+            ):
+                return selected
+        if _sherpa_model_ready(directory):
+            return directory
+    return None
+
+
+def _ensure_sherpa_model(status):
     """Fetch the ONNX model on first use. ~326 MB, no huggingface_hub needed."""
-    if _sherpa_model_ready():
-        return SHERPA_DIR
+    import hashlib
+    installed = installed_sherpa()
+    if installed:
+        return installed
+    dirs = [root / "gigaam-v3-sherpa" for root in model_cache.model_dirs()]
+    # Prefer the directory with the most reusable data after an interrupted install.
+    def available(directory):
+        return sum(size for name, (size, _) in SHERPA_FILES.items()
+                   if (directory / name).is_file() and (directory / name).stat().st_size == size)
 
-    os.makedirs(SHERPA_DIR, exist_ok=True)
-    total_mb = sum(size for size, _ in SHERPA_FILES.values()) / 2**20
-    print(t("sherpa_downloading", mb=total_mb))
+    directory = max(dirs, key=available)
+    directory.mkdir(parents=True, exist_ok=True)
+    missing = []
     for name, (size, sha) in SHERPA_FILES.items():
-        dst = os.path.join(SHERPA_DIR, name)
-        if os.path.exists(dst) and os.path.getsize(dst) == size:
-            continue
-        _download_verified(f"{SHERPA_BASE_URL}/{name}", dst, size, sha)
-
-    with open(os.path.join(SHERPA_DIR, ".verified"), "w", encoding="ascii") as f:
-        f.write(_sherpa_expected_stamp())
-    return SHERPA_DIR
+        path = directory / name
+        if path.is_file() and path.stat().st_size == size:
+            digest = hashlib.sha256()
+            with path.open("rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    digest.update(block)
+            if digest.hexdigest() == sha:
+                continue
+        missing.append(name)
+    if missing:
+        status("downloading")
+        print(t("sherpa_downloading", mb=sum(SHERPA_FILES[n][0] for n in missing) / 2**20))
+        for name in missing:
+            _download_verified(f"{SHERPA_BASE_URL}/{name}", str(directory / name), *SHERPA_FILES[name])
+    (directory / ".verified").write_text(_sherpa_expected_stamp(), encoding="ascii")
+    return directory
 
 
 def _sherpa_threads():
@@ -206,9 +236,8 @@ def _sherpa_threads():
     return max(1, min(4, (os.cpu_count() or 2)))
 
 
-def _load_sherpa(model_name, device):
+def _load_sherpa(directory, device):
     import sherpa_onnx
-    directory = _ensure_sherpa_model()
     threads = _sherpa_threads()
     print(t("loading_sherpa", threads=threads))
     return sherpa_onnx.OfflineRecognizer.from_transducer(
@@ -229,8 +258,8 @@ def _load_gigaam(model_name, device):
     from transformers import AutoModel
     print(t("loading_gigaam", name=model_name, device=device))
     m = AutoModel.from_pretrained(
-        "ai-sage/GigaAM-v3",
-        revision=model_name,
+        model_name,
+        local_files_only=True,
         trust_remote_code=True,
     )
     if device == "cuda":
@@ -245,7 +274,7 @@ def _load_whisper(model_name, device):
     from faster_whisper import WhisperModel
     compute_type = "float16" if device == "cuda" else "int8"   # float16 is GPU-only
     print(t("loading_whisper", name=model_name, device=device, ct=compute_type))
-    return WhisperModel(model_name, device=device, compute_type=compute_type)
+    return WhisperModel(model_name, device=device, compute_type=compute_type, local_files_only=True)
 
 
 def _gpu_for(backend, gpu):
@@ -284,36 +313,40 @@ def _ensure_torch_flavor(want_cuda):
     sys.exit(0)
 
 
-def load_model(backend, model_name, *, gpu=None):
+def load_model(backend, model_name, *, gpu=None, status=lambda phase: None):
     """Installs the right deps for the chosen device and falls back to CPU."""
     device = "cuda" if _gpu_for(backend, gpu) else "cpu"
 
     if backend == "sherpa":
         ensure_deps(SHERPA_DEPS, "GigaAM ONNX")
+        source = _ensure_sherpa_model(status)
         loader = _load_sherpa
     elif backend == "gigaam":
         _ensure_torch_flavor(device == "cuda")
         ensure_deps(GIGAAM_DEPS, "GigaAM")
         _downgrade_transformers_v5()
+        source = model_cache.gigaam(model_name, status)
         loader = _load_gigaam
     elif backend == "whisper":
         ensure_deps(WHISPER_DEPS, "Whisper")
         if device == "cuda":
             ensure_deps(WHISPER_CUDA_DEPS, "CUDA runtime")
             _enable_nvidia_dlls()
+        source = model_cache.whisper(model_name, status)
         loader = _load_whisper
     else:
         raise ValueError(f"Unknown backend: {backend}")
 
+    status("local")
     try:
-        model = loader(model_name, device)
+        model = loader(source, device)
     except Exception as e:
         if device != "cuda":
             raise
         print(t("gpu_failed", err=f"{type(e).__name__}: {e}"))
         print(t("gpu_fallback"))
         device = "cpu"
-        model = loader(model_name, device)
+        model = loader(source, device)
     return Recognizer(backend, device, model)
 
 
@@ -339,6 +372,13 @@ class Recognizer:
                 result = asr.decoding.decode(asr.head, encoded, encoded_len)[0]
             return result.strip() if result else ""
         else:
+            short = len(audio_flat) <= 2 * FS
+            if short and len(audio_flat):
+                # Preserve the original recording. Limit gain on quiet clips
+                # and avoid amplifying near-silence or clipping loud speech.
+                peak = max(abs(float(audio_flat.min())), abs(float(audio_flat.max())))
+                if 0.01 <= peak < 0.707:
+                    audio_flat = audio_flat * min(6.0, 0.707 / peak)
             segments, _ = self.model.transcribe(
                 audio_flat,
                 language=LANGUAGE,
@@ -346,7 +386,7 @@ class Recognizer:
                 vad_filter=True,
                 vad_parameters=dict(
                     min_silence_duration_ms=200,
-                    speech_pad_ms=100,
+                    speech_pad_ms=300 if short else 100,
                 ),
                 condition_on_previous_text=True,
                 initial_prompt=prev_text[-300:] if prev_text else None,
