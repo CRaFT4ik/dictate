@@ -32,12 +32,12 @@ BAR = "=" * 64
 
 def _ui_lang():
     forced = os.environ.get("DICTATE_UI_LANG", "").strip().lower()
-    if forced in ("ru", "en"):
+    if forced in ("ru", "en", "tt"):
         return forced
     try:
-        LANG_RUSSIAN = 0x19
+        LANG_RUSSIAN, LANG_TATAR = 0x19, 0x44
         primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
-        return "ru" if primary == LANG_RUSSIAN else "en"
+        return {LANG_RUSSIAN: "ru", LANG_TATAR: "tt"}.get(primary, "en")
     except Exception:
         return "en"
 
@@ -46,38 +46,58 @@ UI_LANG = _ui_lang()
 
 STRINGS = {
     "title":        {"en": "Dictate — local voice dictation",
-                     "ru": "Dictate — голосовой набор"},
+                     "ru": "Dictate — голосовой набор",
+                     "tt": "Dictate — җайланмада әйтеп яздыру"},
     "banner":       {"en": "  Dictate — offline voice dictation",
-                     "ru": "  Dictate — голосовой набор без интернета"},
+                     "ru": "  Dictate — голосовой набор без интернета",
+                     "tt": "  Dictate — интернетсыз әйтеп яздыру"},
     "replacing":    {"en": "Replacing runtime (found {old}, want {new})",
-                     "ru": "Обновляю среду выполнения (была {old}, нужна {new})"},
+                     "ru": "Обновляю среду выполнения (была {old}, нужна {new})",
+                     "tt": "Эш мохите алыштырыла ({old} урынына {new})"},
     "unpacking":    {"en": "Unpacking Python {ver} into {path}",
-                     "ru": "Распаковываю Python {ver} в {path}"},
-    "pip_boot":     {"en": "Bootstrapping pip", "ru": "Готовлю установщик пакетов"},
+                     "ru": "Распаковываю Python {ver} в {path}",
+                     "tt": "Python {ver} архивы {path} папкасына чыгарыла"},
+    "pip_boot":     {"en": "Bootstrapping pip", "ru": "Готовлю установщик пакетов",
+                     "tt": "pip әзерләнә"},
     "pip_failed":   {"en": "pip bootstrap failed",
-                     "ru": "не удалось подготовить установщик пакетов"},
+                     "ru": "не удалось подготовить установщик пакетов",
+                     "tt": "pip әзерләп булмады"},
     "vcrt_added":   {"en": "Installing Visual C++ runtime: {names}",
-                     "ru": "Устанавливаю библиотеки Visual C++: {names}"},
-    "updated":      {"en": "Updated: {names}", "ru": "Обновлено: {names}"},
-    "starting":     {"en": "Starting", "ru": "Запускаю"},
+                     "ru": "Устанавливаю библиотеки Visual C++: {names}",
+                     "tt": "Visual C++ китапханәләре урнаштырыла: {names}"},
+    "updated":      {"en": "Updated: {names}", "ru": "Обновлено: {names}",
+                     "tt": "Яңартылды: {names}"},
+    "starting":     {"en": "Starting", "ru": "Запускаю",
+                     "tt": "Эшләтелә"},
     "exit_code":    {"en": "  Exited with code {code}.",
-                     "ru": "  Программа завершилась с кодом {code}."},
+                     "ru": "  Программа завершилась с кодом {code}.",
+                     "tt": "  Эш тәмамланды, код {code}."},
     "press_enter":  {"en": "\nPress Enter to close... ",
-                     "ru": "\nНажмите Enter, чтобы закрыть... "},
-    "start_failed": {"en": "Startup failed:\n", "ru": "Не удалось запуститься:\n"},
+                     "ru": "\nНажмите Enter, чтобы закрыть... ",
+                     "tt": "\nЯбу өчен Enter төймәсенә басыгыз… "},
+    "start_failed": {"en": "Startup failed:\n", "ru": "Не удалось запуститься:\n",
+                     "tt": "Эшләтеп булмады:\n"},
     "uninst_what":  {"en": "  This deletes {path}",
-                     "ru": "  Будет удалена папка {path}"},
+                     "ru": "  Будет удалена папка {path}",
+                     "tt": "  {path} бетереләчәк"},
     "uninst_note":  {"en": "  (private Python runtime, downloaded models, hotkey settings).",
-                     "ru": "  (среда выполнения, скачанные модели, настройки клавиши)."},
-    "uninst_none":  {"en": "\nNothing installed.", "ru": "\nНичего не установлено."},
+                     "ru": "  (среда выполнения, скачанные модели, настройки клавиши).",
+                     "tt": "  (Python мохите, йөкләнгән модельләр, төймә көйләүләре)."},
+    "uninst_none":  {"en": "\nNothing installed.", "ru": "\nНичего не установлено.",
+                     "tt": "\nБерни дә урнаштырылмаган."},
     "uninst_size":  {"en": "\n  {gb:.2f} GB will be freed.",
-                     "ru": "\n  Освободится {gb:.2f} ГБ."},
+                     "ru": "\n  Освободится {gb:.2f} ГБ.",
+                     "tt": "\n  {gb:.2f} ГБ урын бушаячак."},
     "uninst_ask":   {"en": "\nType 'yes' to confirm: ",
-                     "ru": "\nВведите 'yes' для подтверждения: "},
-    "uninst_no":    {"en": "Cancelled.", "ru": "Отменено."},
-    "uninst_ok":    {"en": "Removed.", "ru": "Удалено."},
+                     "ru": "\nВведите 'yes' для подтверждения: ",
+                     "tt": "\nРаслау өчен 'yes' кертегез: "},
+    "uninst_no":    {"en": "Cancelled.", "ru": "Отменено.",
+                     "tt": "Кире кагылды."},
+    "uninst_ok":    {"en": "Removed.", "ru": "Удалено.",
+                     "tt": "Бетерелде."},
     "uninst_part":  {"en": "Partially removed — check {path}",
-                     "ru": "Удалено не полностью — проверьте {path}"},
+                     "ru": "Удалено не полностью — проверьте {path}",
+                     "tt": "Тулысынча бетерелмәде, {path} тикшерегез"},
 }
 
 

@@ -61,6 +61,8 @@ def record_hotkey():
 
 
 MOUSE_NAMES = {
+    "tt": {"right": "Тычканның уң төймәсе", "middle": "Тычканның урта төймәсе",
+           "x": "Тычкан X1", "x2": "Тычкан X2", "_other": "Тычкан[{key}]"},
     "en": {"right": "RMB", "middle": "MMB", "x": "Mouse X1", "x2": "Mouse X2",
            "_other": "Mouse[{key}]"},
     # Keyboard key names come from the `keyboard` library and stay English

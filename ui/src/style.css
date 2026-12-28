@@ -27,6 +27,10 @@
   --green: #066b58;
   --mint: #81f1c5;
 }
+/* Use a consistent Cyrillic face for Tatar, including Ә, Җ and Ң. */
+:root:lang(tt) {
+  font-family: system-ui, "Noto Sans", "DejaVu Sans", sans-serif;
+}
 * {
   box-sizing: border-box;
 }

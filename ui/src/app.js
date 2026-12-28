@@ -2,175 +2,195 @@
 const $ = (id) => document.getElementById(id);
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
 const labels = {
-  available: ["Доступно обновление модели", "Model update available"],
-  update: ["Обновить", "Update"],
-  updating: ["Скачиваем и проверяем обновление…", "Downloading and verifying update…"],
-  updated: ["Модель обновлена. Сохраните настройки для запуска.", "Model updated. Save settings to start it."],
-  updateFailed: ["Не удалось обновить модель", "Model update failed"],
-  preRoll: ["Захватывать 300 мс до нажатия", "Include 300 ms before pressing Record"],
+  available: ["Доступно обновление модели", "Model update available", "Модель яңартуы бар"],
+  update: ["Обновить", "Update", "Яңарту"],
+  updating: ["Скачиваем и проверяем обновление…", "Downloading and verifying update…", "Яңарту йөкләнә һәм тикшерелә…"],
+  updated: ["Модель обновлена. Сохраните настройки для запуска.", "Model updated. Save settings to start it.", "Модель яңартылды. Эшләтү өчен көйләүләрне саклагыз."],
+  updateFailed: ["Не удалось обновить модель", "Model update failed", "Модельне яңартып булмады"],
+  preRoll: ["Захватывать 300 мс до нажатия", "Include 300 ms before pressing Record", "Басканчы 300 мс тавышны да язу"],
   preRollHint: [
     "Микрофон остаётся включённым и в трее. Буфер обновляется в памяти.",
     "Keeps the mic on even in the tray. The rolling buffer stays in memory.",
+    "Тәрәзә яшерелгәч тә микрофон эшли. Буфер хәтердә генә саклана һәм гел яңара.",
   ],
-  buffering: ["Микрофон включён", "Mic on"],
+  buffering: ["Микрофон включён", "Mic on", "Микрофон кабызылган"],
   warmFailed: [
     "Буфер недоступен. Попробуем открыть микрофон при нажатии.",
     "Pre-roll unavailable. Will try to open the mic on press.",
+    "Алдан язып булмый. Баскач микрофонны ачып карарбыз.",
   ],
-  mic: ["Микрофон", "Microphone"],
-  system: ["По умолчанию в системе", "System default"],
-  missingMic: ["Микрофон недоступен. Выберите другой.", "Microphone unavailable. Choose another."],
-  compute: ["Вычисления", "Compute"],
-  automatic: ["Авто", "Auto"],
-  fallback: ["GPU недоступен. Распознавание работает на CPU.", "GPU unavailable. Running on CPU."],
-  test: ["Зажмите для проверки", "Hold to test"],
-  testing: ["Говорите · до 10 с", "Speak · up to 10 s"],
-  probe: ["Прослушать пробу", "Play test"],
-  level: ["Уровень микрофона", "Microphone level"],
-  more: ["Развернуть", "Expand"],
-  less: ["Свернуть", "Collapse"],
-  settings: ["Настройки", "Settings"],
-  proxy: ["Прокси SOCKS5", "SOCKS5 proxy"],
-  proxyAddress: ["Адрес и порт", "Host and port"],
+  mic: ["Микрофон", "Microphone", "Микрофон"],
+  system: ["По умолчанию в системе", "System default", "Система сайлаган"],
+  missingMic: ["Микрофон недоступен. Выберите другой.", "Microphone unavailable. Choose another.", "Микрофонны кулланып булмый. Башкасын сайлагыз."],
+  compute: ["Вычисления", "Compute", "Исәпләү"],
+  automatic: ["Авто", "Auto", "Авто"],
+  fallback: ["GPU недоступен. Распознавание работает на CPU.", "GPU unavailable. Running on CPU.", "GPU эшләми. Сөйләмне CPU таный."],
+  test: ["Зажмите для проверки", "Hold to test", "Тикшерү өчен басып торыгыз"],
+  testing: ["Говорите · до 10 с", "Speak · up to 10 s", "Сөйләгез · 10 с кадәр"],
+  probe: ["Прослушать пробу", "Play test", "Тыңлау"],
+  level: ["Уровень микрофона", "Microphone level", "Микрофон дәрәҗәсе"],
+  more: ["Развернуть", "Expand", "Җәю"],
+  less: ["Свернуть", "Collapse", "Җыю"],
+  settings: ["Настройки", "Settings", "Көйләүләр"],
+  proxy: ["Прокси SOCKS5", "SOCKS5 proxy", "SOCKS5 прокси"],
+  proxyAddress: ["Адрес и порт", "Host and port", "Адрес һәм порт"],
   proxyHint: [
     "Для загрузки и обновления моделей после сохранения. Логин и пароль в адресе сохраняются открытым текстом.",
     "Applies to model downloads and updates after saving. Credentials in the address are stored in plain text.",
+    "Саклагач, модельләрне йөкләү һәм яңарту өчен кулланыла. Адреста күрсәтелгән логин һәм серсүз ачык килеш саклана.",
   ],
-  invalidProxy: ["Укажите адрес и порт от 1 до 65535, например 127.0.0.1:1080.", "Enter a host and port from 1 to 65535, e.g. 127.0.0.1:1080."],
-  shortcut: ["Горячая клавиша", "Shortcut"],
-  autostart: ["Запускать при входе в систему", "Start at login"],
-  autostartUnavailable: ["Не удалось проверить автозапуск.", "Could not check login settings."],
-  autostartFailed: ["Не удалось изменить автозапуск. Проверьте права пользователя.", "Could not change login settings. Check your account permissions."],
-  invalidShortcut: ["Выберите сочетание с ⌃, ⌥ или ⌘, например ⌃⇧Space.", "Choose a shortcut with ⌃, ⌥ or ⌘, such as ⌃⇧Space."],
-  shortcutUnavailable: ["Это сочетание занято или недоступно. Выберите другое.", "Shortcut in use or unavailable. Choose another."],
-  copyFailed: ["Не удалось скопировать. Текст доступен в истории.", "Could not copy. The text is in history."],
-  toClipboard: ["затем ⌘V", "then ⌘V"],
-  toApp: ["автовставка", "auto-paste"],
-  model: ["Модель распознавания", "Speech model"],
-  language: ["Язык интерфейса", "Interface language"],
-  history: ["История", "History"],
-  clear: ["Очистить историю", "Clear history"],
-  clearQ: ["Очистить историю?", "Clear history?"],
+  invalidProxy: ["Укажите адрес и порт от 1 до 65535, например 127.0.0.1:1080.", "Enter a host and port from 1 to 65535, e.g. 127.0.0.1:1080.", "Адресны һәм 1 дән 65535 кә кадәр портны кертегез, мәсәлән, 127.0.0.1:1080."],
+  shortcut: ["Горячая клавиша", "Shortcut", "Төймәләр тезмәсе"],
+  autostart: ["Запускать при входе в систему", "Start at login", "Системага кергәндә эшләтү"],
+  autostartUnavailable: ["Не удалось проверить автозапуск.", "Could not check login settings.", "Автоматик эшләтүне тикшереп булмады."],
+  autostartFailed: ["Не удалось изменить автозапуск. Проверьте права пользователя.", "Could not change login settings. Check your account permissions.", "Автоматик эшләтүне үзгәртеп булмады. Кулланучы хокукларын тикшерегез."],
+  invalidShortcut: ["Выберите сочетание с ⌃, ⌥ или ⌘, например ⌃⇧Space.", "Choose a shortcut with ⌃, ⌥ or ⌘, such as ⌃⇧Space.", "⌃, ⌥ яки ⌘ булган тезмәне сайлагыз, мәсәлән, ⌃⇧Space."],
+  shortcutUnavailable: ["Это сочетание занято или недоступно. Выберите другое.", "Shortcut in use or unavailable. Choose another.", "Бу тезмә кулланыла яки эшләми. Башкасын сайлагыз."],
+  copyFailed: ["Не удалось скопировать. Текст доступен в истории.", "Could not copy. The text is in history.", "Күчереп алып булмады. Текст тарихта сакланды."],
+  toClipboard: ["затем ⌘V", "then ⌘V", "аннары ⌘V"],
+  toApp: ["автовставка", "auto-paste", "автоматик өстәү"],
+  model: ["Модель распознавания", "Speech model", "Сөйләм моделе"],
+  language: ["Язык интерфейса", "Interface language", "Интерфейс теле"],
+  history: ["История", "History", "Тарих"],
+  clear: ["Очистить историю", "Clear history", "Тарихны чистарту"],
+  clearQ: ["Очистить историю?", "Clear history?", "Тарихны чистартыргамы?"],
   clearNote: [
     "Все фразы и аудиозаписи будут удалены.",
     "All transcripts and recordings will be deleted.",
+    "Барлык текстлар һәм тавыш язмалары бетереләчәк.",
   ],
-  cancel: ["Отменить запись", "Cancel recording"],
-  back: ["Отмена", "Cancel"],
-  save: ["Сохранить", "Save"],
-  close: ["Закрыть", "Close"],
-  local: ["Локально", "On device"],
-  ready: ["Начать запись", "Start recording"],
-  recording: ["Идёт запись", "Recording"],
-  stop: ["Завершить запись", "Finish recording"],
-  loading: ["Подготовка модели", "Preparing model"],
-  downloading: ["Скачиваем модель", "Downloading model"],
-  localModel: ["Запускаем модель", "Starting model"],
-  waiting: ["Подготовка", "Getting ready"],
-  processing: ["Распознаём речь", "Transcribing"],
-  setup: ["Выберите модель", "Select a model"],
-  error: ["Ошибка запуска", "Startup error"],
-  failed: ["Не удалось запустить Dictate", "Dictate could not start"],
-  startHint: ["Нажмите на микрофон или удерживайте", "Click the mic or hold"],
-  recordHint: ["Нажмите на квадрат для остановки", "Click the square to stop"],
-  release: ["Отпустите клавиши для завершения", "Release the shortcut to finish"],
-  loadHint: ["Проверяем файлы на устройстве", "Checking local files"],
-  localHint: ["Используем файлы с диска", "Using local model files"],
-  downloadHint: ["Скачиваем недостающие файлы", "Downloading missing files"],
-  workHint: ["Обработка на этом устройстве", "Processing on this device"],
-  setupHint: ["Откройте настройки, чтобы начать", "Open settings to begin"],
-  search: ["Поиск по истории", "Search history"],
-  empty: ["Здесь появятся ваши фразы", "Your transcripts will appear here"],
+  cancel: ["Отменить запись", "Cancel recording", "Яздыруны кире кагу"],
+  back: ["Отмена", "Cancel", "Кире кагу"],
+  save: ["Сохранить", "Save", "Саклау"],
+  close: ["Закрыть", "Close", "Ябу"],
+  local: ["Локально", "On device", "Җайланмада"],
+  ready: ["Начать запись", "Start recording", "Яздыра башлау"],
+  recording: ["Идёт запись", "Recording", "Яздырыла"],
+  stop: ["Завершить запись", "Finish recording", "Яздыруны туктату"],
+  loading: ["Подготовка модели", "Preparing model", "Модель әзерләнә"],
+  downloading: ["Скачиваем модель", "Downloading model", "Модель йөкләнә"],
+  localModel: ["Запускаем модель", "Starting model", "Модель эшләтелә"],
+  waiting: ["Подготовка", "Getting ready", "Әзерлек бара"],
+  processing: ["Распознаём речь", "Transcribing", "Сөйләм таныла"],
+  setup: ["Выберите модель", "Select a model", "Модель сайлагыз"],
+  error: ["Ошибка запуска", "Startup error", "Эшләтү хатасы"],
+  failed: ["Не удалось запустить Dictate", "Dictate could not start", "Dictate кушымтасын эшләтеп булмады"],
+  startHint: ["Нажмите на микрофон или удерживайте", "Click the mic or hold", "Микрофонга басыгыз яки басып торыгыз"],
+  recordHint: ["Нажмите на квадрат для остановки", "Click the square to stop", "Туктату өчен квадратка басыгыз"],
+  release: ["Отпустите клавиши для завершения", "Release the shortcut to finish", "Тәмамлау өчен төймәләрне җибәрегез"],
+  loadHint: ["Проверяем файлы на устройстве", "Checking local files", "Җайланмадагы файллар тикшерелә"],
+  localHint: ["Используем файлы с диска", "Using local model files", "Җайланмадагы модель кулланыла"],
+  downloadHint: ["Скачиваем недостающие файлы", "Downloading missing files", "Җитмәгән файллар йөкләнә"],
+  workHint: ["Обработка на этом устройстве", "Processing on this device", "Бу җайланмада эшкәртелә"],
+  setupHint: ["Откройте настройки, чтобы начать", "Open settings to begin", "Башлау өчен көйләүләрне ачыгыз"],
+  search: ["Поиск по истории", "Search history", "Тарихтан эзләү"],
+  empty: ["Здесь появятся ваши фразы", "Your transcripts will appear here", "Текстлар монда күренәчәк"],
   emptyHint: [
     "Запишите первую фразу, чтобы увидеть текст и послушать свой голос.",
     "Record a phrase to see the text and hear your voice.",
+    "Текстны күрү һәм тавышыгызны ишетү өчен бер гыйбарә әйтеп яздырыгыз.",
   ],
-  none: ["Ничего не найдено", "No matches"],
-  other: ["Попробуйте другой запрос", "Try a different search"],
-  today: ["Сегодня", "Today"],
-  yesterday: ["Вчера", "Yesterday"],
-  play: ["Прослушать", "Play"],
-  playing: ["Остановить", "Stop"],
-  copy: ["Скопировать", "Copy"],
-  copied: ["Текст скопирован", "Text copied"],
-  delete: ["Удалить", "Delete"],
-  keep: ["Сохранять историю на устройстве", "Save history on this device"],
+  none: ["Ничего не найдено", "No matches", "Берни дә табылмады"],
+  other: ["Попробуйте другой запрос", "Try a different search", "Башкача эзләп карагыз"],
+  today: ["Сегодня", "Today", "Бүген"],
+  yesterday: ["Вчера", "Yesterday", "Кичә"],
+  play: ["Прослушать", "Play", "Тыңлау"],
+  playing: ["Остановить", "Stop", "Туктату"],
+  copy: ["Скопировать", "Copy", "Күчереп алу"],
+  copied: ["Текст скопирован", "Text copied", "Текст күчерелде"],
+  delete: ["Удалить", "Delete", "Бетерү"],
+  keep: ["Сохранять историю на устройстве", "Save history on this device", "Тарихны бу җайланмада саклау"],
   privacy: [
     "До 100 фраз. Аудио последних 10 фраз хранится в памяти до выхода.",
     "Up to 100 transcripts. The last 10 clips stay in memory until exit.",
+    "100 гә кадәр текст. Соңгы 10 язма кушымта ябылганчы хәтердә кала.",
   ],
   forget: [
     "После сохранения история на диске будет удалена. Текст останется до выхода.",
     "Saving will delete history from disk. Text will stay in memory until exit.",
+    "Саклагач, тарих дисктан бетереләчәк. Текстлар кушымта ябылганчы хәтердә калачак.",
   ],
   keyNote: [
     "Нажмите на поле, затем зажмите сочетание клавиш или кнопку мыши.",
     "Click the field, then press a shortcut or mouse button.",
+    "Кырга басыгыз, аннары төймәләр тезмәсенә яки тычкан төймәсенә басыгыз.",
   ],
-  listen: ["Жду сочетание…  Esc — отмена", "Press a shortcut…  Esc to cancel"],
+  listen: ["Жду сочетание…  Esc — отмена", "Press a shortcut…  Esc to cancel", "Төймәләргә басыгыз…  Esc — кире кагу"],
   whisper: [
     "Мультиязычная модель. В режиме «Авто» использует доступную NVIDIA.",
     "Multilingual. Auto prefers NVIDIA.",
+    "Күптелле модель. Автоматик режимда NVIDIA сайлана.",
   ],
   gigaam: [
     "Русская речь. В режиме «Авто» работает на CPU. Для GPU нужна сборка PyTorch с CUDA.",
     "Russian speech. Auto uses CPU. GPU requires PyTorch with CUDA.",
+    "Русча сөйләм. Автоматик режимда CPU кулланыла. GPU өчен CUDA белән PyTorch кирәк.",
   ],
-  sherpa: ["Русская речь. Лёгкая модель для процессора.", "Russian speech. Lightweight CPU model."],
-  retry: ["Повторить", "Retry"],
-  restart: ["Перезапустить", "Restart"],
-  restartFailed: ["Не удалось перезапустить Dictate. Закройте приложение через ⌘Q и откройте снова.", "Couldn’t restart Dictate. Quit with ⌘Q and open it again."],
+  sherpa: ["Русская речь. Лёгкая модель для процессора.", "Russian speech. Lightweight CPU model.", "Русча сөйләм. Процессор өчен җиңел модель."],
+  retry: ["Повторить", "Retry", "Кабатлау"],
+  restart: ["Перезапустить", "Restart", "Яңадан эшләтү"],
+  restartFailed: ["Не удалось перезапустить Dictate. Закройте приложение через ⌘Q и откройте снова.", "Couldn’t restart Dictate. Quit with ⌘Q and open it again.", "Dictate яңадан эшләмәде. ⌘Q белән ябыгыз да яңадан ачыгыз."],
   short: [
     "Слишком короткая запись. Удерживайте клавиши чуть дольше.",
     "Recording too short. Hold the shortcut a little longer.",
+    "Язма бик кыска. Төймәләрне озаграк басып торыгыз.",
   ],
-  silent: ["Речь не распознана. Попробуйте ещё раз.", "No speech detected. Try again."],
-  storage: ["Не удалось сохранить историю на диске.", "Could not save history to disk."],
+  silent: ["Речь не распознана. Попробуйте ещё раз.", "No speech detected. Try again.", "Сөйләм танылмады. Кабатлап карагыз."],
+  storage: ["Не удалось сохранить историю на диске.", "Could not save history to disk.", "Тарихны дискка саклап булмады."],
   pasteFailed: [
     "Не удалось вставить весь текст. Скопируйте фразу из истории.",
     "Could not insert the full text. Copy it from history.",
+    "Текстны тулысынча өстәп булмады. Аны тарихтан күчереп алыгыз.",
   ],
-  saveHint: ["В историю", "Save to history"],
-  auto: ["Вставка по горячей клавише", "Paste via shortcut"],
+  saveHint: ["В историю", "Save to history", "Тарихка"],
+  auto: ["Вставка по горячей клавише", "Paste via shortcut", "Төймә белән өстәү"],
 };
 const isMac = navigator.platform.includes("Mac");
 if (isMac) {
   $("compute").querySelector('[value="gpu"]').remove();
-  labels.recordHintMac = ["Нажмите на микрофон для записи в историю", "Click the mic to record to history"];
-  labels.whisper = ["Мультиязычная модель для CPU.", "Multilingual CPU model."];
-  labels.gigaam = ["Русская речь. Распознавание на CPU.", "Russian speech. Runs on CPU."];
-  labels.hold = ["Удерживайте", "Hold"];
-  labels.requestAccess = ["Запросить доступ", "Request access"];
-  labels.openMicrophone = ["Микрофон", "Microphone"];
+  labels.recordHintMac = ["Нажмите на микрофон для записи в историю", "Click the mic to record to history", "Тарихка яздыру өчен микрофонга басыгыз"];
+  labels.whisper = ["Мультиязычная модель для CPU.", "Multilingual CPU model.", "CPU өчен күптелле модель."];
+  labels.gigaam = ["Русская речь. Распознавание на CPU.", "Russian speech. Runs on CPU.", "Русча сөйләм. CPU кулланыла."];
+  labels.hold = ["Удерживайте", "Hold", "Басып торыгыз"];
+  labels.requestAccess = ["Запросить доступ", "Request access", "Рөхсәт сорау"];
+  labels.openMicrophone = ["Микрофон", "Microphone", "Микрофон"];
   labels.pasteRestart = [
     "Доступ выдан. Перезапустите Dictate, чтобы включить автовставку.",
     "Access granted. Restart Dictate to enable automatic paste.",
+    "Рөхсәт бирелде. Автоматик өстәүне кабызу өчен Dictate кушымтасын яңадан эшләтегез.",
   ];
   labels.micPermission = [
     "Разрешите Dictate доступ к микрофону в Системных настройках → Конфиденциальность и безопасность.",
     "Allow microphone access in System Settings → Privacy & Security.",
+    "Система көйләүләрендә «Хосусыйлык һәм иминлек» бүлегендә Dictate өчен микрофонга рөхсәт бирегез.",
   ];
   labels.pasteTargetChanged = [
     "Активное приложение сменилось или недоступно. Фраза сохранена в истории.",
     "The active app changed or is unavailable. The text is in history.",
+    "Актив кушымта үзгәрде яки эшләми. Текст тарихта сакланды.",
   ];
   labels.pasteClipboardChanged = [
     "Буфер обмена изменился во время вставки. Фраза сохранена в истории.",
     "The clipboard changed during paste. The text is in history.",
+    "Өстәгәндә алмашу буферы үзгәрде. Текст тарихта сакланды.",
   ];
   labels.pasteHeld = [
     "Клавиши всё ещё нажаты. Отпустите их и нажмите ⌘V.",
     "Keys are still pressed. Release them and press ⌘V.",
+    "Төймәләр һаман басылган. Аларны җибәрегез дә ⌘V төймәләренә басыгыз.",
   ];
   labels.pasteUnsupported = [
     "Не удалось вставить текст в это поле. Текст в буфере, нажмите ⌘V.",
     "Could not insert text into this field. Press ⌘V to paste from the clipboard.",
+    "Бу кырга текстны өстәп булмады. Буфердан өстәү өчен ⌘V төймәләренә басыгыз.",
   ];
   labels.pastePermission = [
     "macOS не разрешила этой копии Dictate управлять вводом. Текст копируется в буфер.",
     "macOS has not allowed this copy of Dictate to control input. Text is copied to the clipboard.",
+    "macOS бу Dictate нөсхәсенә кертү белән идарә итәргә рөхсәт бирмәде. Текст алмашу буферына күчә.",
   ];
 }
+const languages = ["ru", "en", "tt"];
 let lang = 0,
   state = { mode: "waiting", history: [], config: {} },
   draft = [],
@@ -204,8 +224,8 @@ function tip(el, text) {
   el.setAttribute("aria-label", text);
 }
 function locale(value) {
-  lang = value === "en" ? 1 : 0;
-  document.documentElement.lang = lang ? "en" : "ru";
+  lang = Math.max(0, languages.indexOf(value));
+  document.documentElement.lang = languages[lang];
   document.querySelectorAll("[data-i]").forEach((el) => (el.textContent = t(el.dataset.i)));
   document.querySelectorAll("[data-tip]").forEach((el) => tip(el, t(el.dataset.tip)));
   $("query").placeholder = t("search");
@@ -276,7 +296,7 @@ function historyList() {
           ? t("today")
           : day === prev.toDateString()
             ? t("yesterday")
-            : date.toLocaleDateString(lang ? "en-US" : "ru-RU", {
+            : date.toLocaleDateString(languages[lang], {
                 day: "numeric",
                 month: "long",
                 year: "numeric",
@@ -392,7 +412,7 @@ function settings() {
     opt.value = id;
     opt.selected = m[0] === c.backend;
   }
-  $("language").value = lang ? "en" : "ru";
+  $("language").value = languages[lang];
   $("keep").checked = c.keep;
   $("autostart").disabled = true;
   $("autostartError").hidden = true;

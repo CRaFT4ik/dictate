@@ -13,8 +13,8 @@ that model needs. Measured on a clean profile with GigaAM PyTorch on CPU:
 **1.8 GB and about 5 minutes** — 1.4 GB of runtime and packages plus a 429 MB
 model. Every later run starts in seconds.
 
-The interface follows the Windows display language: Russian on a Russian system,
-English everywhere else. `DICTATE_UI_LANG=ru` or `=en` overrides it.
+The launcher follows the Windows display language for Russian and Tatar and uses
+English otherwise. `DICTATE_UI_LANG=ru`, `=tt` or `=en` overrides it.
 
 Open Settings to select the microphone, shortcut, model, CPU or NVIDIA GPU,
 and interface language. Hold the test button for up to ten seconds and use
@@ -246,7 +246,7 @@ The EXE packages the root `dictate.py`, `dictation/` and `hallucinations.txt`.
 
 | variable | effect |
 |---|---|
-| `DICTATE_UI_LANG` | `ru` or `en`; default follows the Windows display language |
+| `DICTATE_UI_LANG` | `ru`, `tt` or `en`; default follows the Windows display language |
 | `DICTATE_LANG` | recognition language, default `ru`, empty for auto-detect |
 | `DICTATE_FORCE_CPU` | `1` makes GPU detection report nothing |
 | `HF_HUB_DISABLE_XET` | `0` re-enables the Xet downloader (see above) |

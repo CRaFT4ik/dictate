@@ -56,8 +56,14 @@ fn image() -> (Vec<u8>, u32, u32) {
     (icon.rgba_data().to_vec(), icon.width(), icon.height())
 }
 
+#[cfg(any(windows, target_os = "macos"))]
+mod menu_language;
+
 #[cfg(windows)]
-fn tray(proxy: EventLoopProxy<Message>) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
+fn tray(proxy: EventLoopProxy<Message>) -> Result<
+    (tray_icon::TrayIcon, tray_icon::menu::MenuItem),
+    Box<dyn std::error::Error>,
+> {
     use tray_icon::{
         menu::{Menu, MenuEvent, MenuItem},
         MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent,
@@ -65,15 +71,7 @@ fn tray(proxy: EventLoopProxy<Message>) -> Result<tray_icon::TrayIcon, Box<dyn s
     let (data, w, h) = image();
     let menu = Menu::new();
     let toggle = MenuItem::new("Dictate", true, None);
-    let quit = MenuItem::new(
-        if std::env::var("DICTATE_UI_LANG").as_deref() == Ok("en") {
-            "Exit"
-        } else {
-            "Выход"
-        },
-        true,
-        None,
-    );
+    let quit = MenuItem::new(menu_language::labels(&Value::Null)("Выход", "Exit", "Чыгу"), true, None);
     menu.append_items(&[&toggle, &quit])?;
     let quit_id = quit.id().clone();
     let sender = proxy.clone();
@@ -94,12 +92,13 @@ fn tray(proxy: EventLoopProxy<Message>) -> Result<tray_icon::TrayIcon, Box<dyn s
             let _ = proxy.send_event(Message::Toggle);
         }
     }));
-    Ok(TrayIconBuilder::new()
+    let icon = TrayIconBuilder::new()
         .with_tooltip("Dictate")
         .with_menu_on_left_click(false)
         .with_menu(Box::new(menu))
         .with_icon(tray_icon::Icon::from_rgba(data, w, h)?)
-        .build()?)
+        .build()?;
+    Ok((icon, quit))
 }
 
 fn worker_command() -> std::io::Result<(Command, Option<std::fs::File>)> {
@@ -505,6 +504,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if value["event"] == "state" || value["event"] == "fatal" {
                     #[cfg(target_os = "macos")]
                     menus.update(&value);
+                    #[cfg(windows)]
+                    if let Ok((_, quit)) = &tray {
+                        quit.set_text(menu_language::labels(&value)("Выход", "Exit", "Чыгу"));
+                    }
                     state = value.clone();
                     if view.is_none()
                         && (value["mode"] == "setup"

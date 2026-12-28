@@ -6,6 +6,7 @@ use objc2_app_kit::{NSWindow, NSWindowButton};
 use objc2_foundation::{NSString, NSUserDefaults};
 use tao::{event_loop::{EventLoopBuilder, EventLoopProxy}, platform::macos::WindowExtMacOS, window::WindowBuilder};
 
+#[path = "../src/menu_language.rs"] mod menu_language;
 #[path = "../src/macos.rs"] mod macos;
 #[path = "../src/macos_install.rs"] mod macos_install;
 #[path = "../src/macos_paste.rs"] mod macos_paste;

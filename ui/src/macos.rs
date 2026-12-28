@@ -28,28 +28,12 @@ pub struct Menus {
 
 impl Menus {
     pub fn update(&self, state: &serde_json::Value) {
-        let english = state["config"]["locale"]
-            .as_str()
-            .map(|language| language == "en")
-            .unwrap_or_else(|| std::env::var("DICTATE_UI_LANG").as_deref() == Ok("en"));
-        self.show.set_text(if english {
-            "Show Dictate"
-        } else {
-            "Открыть Dictate"
-        });
-        self.settings.set_text(if english {
-            "Settings…"
-        } else {
-            "Настройки…"
-        });
-        self.quit.set_text(if english {
-            "Quit Dictate"
-        } else {
-            "Завершить Dictate"
-        });
-        self.edit.set_text(if english { "Edit" } else { "Правка" });
-        self.window
-            .set_text(if english { "Window" } else { "Окно" });
+        let label = super::menu_language::labels(state);
+        self.show.set_text(label("Открыть Dictate", "Show Dictate", "Dictate кушымтасын ачу"));
+        self.settings.set_text(label("Настройки…", "Settings…", "Көйләүләр…"));
+        self.quit.set_text(label("Завершить Dictate", "Quit Dictate", "Dictate кушымтасын ябу"));
+        self.edit.set_text(label("Правка", "Edit", "Төзәтү"));
+        self.window.set_text(label("Окно", "Window", "Тәрәзә"));
         let mode = state["mode"].as_str();
         self.settings
             .set_enabled(matches!(mode, Some("setup" | "ready" | "error")));
@@ -177,23 +161,24 @@ pub fn close_action(state: &serde_json::Value) -> CloseAction {
             _ => {}
         }
     }
-    let english = state["config"]["locale"].as_str() == Some("en");
-    let label = |ru: &str, en: &str| NSString::from_str(if english { en } else { ru });
+    let text = super::menu_language::labels(state);
+    let label = |ru, en, tt| NSString::from_str(text(ru, en, tt));
     let alert = NSAlert::new(MainThreadMarker::new().expect("close on main thread"));
-    alert.setMessageText(&label("Закрыть Dictate?", "Close Dictate?"));
+    alert.setMessageText(&label("Закрыть Dictate?", "Close Dictate?", "Dictate кушымтасын ябаргамы?"));
     alert.setInformativeText(&label(
         "Если свернуть окно, диктовка по горячей клавише продолжит работать. Чтобы изменить выбор, удерживайте ⌥ при закрытии.",
         "If you hide the window, the dictation shortcut stays active. Hold ⌥ while closing to choose again.",
+        "Тәрәзәне яшерсәгез дә, төймәләр белән әйтеп яздыру эшләячәк. Сайлауны үзгәртү өчен япканда ⌥ төймәсен басып торыгыз.",
     ));
-    alert.addButtonWithTitle(&label("Свернуть в трей", "Hide in Menu Bar"));
-    alert.addButtonWithTitle(&label("Выйти", "Quit"));
+    alert.addButtonWithTitle(&label("Свернуть в трей", "Hide in Menu Bar", "Меню юлына яшерү"));
+    alert.addButtonWithTitle(&label("Выйти", "Quit", "Чыгу"));
     alert
-        .addButtonWithTitle(&label("Отмена", "Cancel"))
+        .addButtonWithTitle(&label("Отмена", "Cancel", "Кире кагу"))
         .setKeyEquivalent(&NSString::from_str("\u{1b}"));
     alert.setShowsSuppressionButton(true);
     let remember = alert.suppressionButton();
     if let Some(button) = &remember {
-        button.setTitle(&label("Запомнить выбор", "Remember my choice"));
+        button.setTitle(&label("Запомнить выбор", "Remember my choice", "Сайлауны истә калдыру"));
     }
     let response = alert.runModal();
     let (choice, action) = if response == NSAlertFirstButtonReturn {
