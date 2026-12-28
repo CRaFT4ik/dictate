@@ -17,7 +17,7 @@ interface MobilePlatform {
     fun beginAudio(): Boolean
     fun endAudio()
     fun complete(text: String)
-    fun copyText(text: String)
+    fun writeClipboard(text: String)
     fun download(asset: ModelAsset)
     fun cancelDownload(id: String)
     fun removeModel(id: String): Boolean

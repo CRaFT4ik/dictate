@@ -37,3 +37,8 @@ for i, locale in enumerate(["en", "ru", "tt"]):
     (out / "Localizable.strings").write_text("".join(
         f'"{key}" = {json.dumps(value, ensure_ascii=False)};\n' for key, value in strings.items()))
     (out / "InfoPlist.strings").write_text(f'"NSMicrophoneUsageDescription" = "{strings["setup_mic"]}";\n')
+
+# Bundle the same terms with the app and its keyboard as with Android.
+for source in ["LICENSE", "LICENSE-APACHE-2.0.txt"]:
+    destination = "Dictate-LICENSE.txt" if source == "LICENSE" else source
+    (ios / "Generated" / destination).write_bytes((ios.parent / source).read_bytes())

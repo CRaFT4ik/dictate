@@ -6,7 +6,7 @@ import DictateKit
 final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
     var window: UIWindow?
     private let recorder = Recorder()
-    private lazy var client = AppleKt.newClient(platform: self)
+    private lazy var client = AppleKt.makeClient(platform: self)
     private lazy var models = Models(client: client)
     private let defaults = UserDefaults.standard
     private let stats = Statistics()
@@ -88,10 +88,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         #if DEBUG && targetEnvironment(simulator)
         if SimulatorCheck.enabled { SimulatorCheck.finish(text); return }
         #endif
-        if !text.isEmpty && preference(key: "settings_clipboard_on_paste") == "true" { copyText(text: text) }
+        if !text.isEmpty && preference(key: "settings_clipboard_on_paste") == "true" { writeClipboard(text: text) }
         recorder.finish(text)
     }
-    func copyText(text: String) { UIPasteboard.general.string = text }
+    func writeClipboard(text: String) { UIPasteboard.general.string = text }
     func download(asset: ModelAsset) { models.download(asset) }
     func cancelDownload(id: String) { models.cancel(id) }
     func removeModel(id: String) -> Bool { models.remove(id) }

@@ -74,7 +74,7 @@ private class TestPlatform : MobilePlatform {
     override fun beginAudio() = true
     override fun endAudio() { stops++ }
     override fun complete(text: String) { results += text }
-    override fun copyText(text: String) = error("Unexpected clipboard write")
+    override fun writeClipboard(text: String) = error("Unexpected clipboard write")
     override fun download(asset: ModelAsset) {}
     override fun cancelDownload(id: String) {}
     override fun removeModel(id: String) = true

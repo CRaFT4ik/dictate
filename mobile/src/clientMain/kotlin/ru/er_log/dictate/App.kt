@@ -140,7 +140,7 @@ private fun Home(c: MobileClient, settings: () -> Unit, models: () -> Unit) {
             val text = c.history[index]
             Row(Modifier.animateItem().fillMaxWidth().clip(RoundedCornerShape(18.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClickLabel = c.t("copy")) {
-                    c.platform.copyText(text)
+                    c.platform.writeClipboard(text)
                     c.notice = c.t("copied")
                 }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(text, Modifier.weight(1f))
