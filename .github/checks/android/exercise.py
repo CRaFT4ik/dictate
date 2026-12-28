@@ -92,8 +92,7 @@ def inject():
 
 def check_navigation():
     d(description="Settings").click()
-    d(textStartsWith="Hold to dictate").must_wait()
-    assert not d(text="60 dp").exists and not d(text="0%").exists
+    d(text="Tap to start and stop").must_wait()
     for right in [False, True]:
         edge_back(right)
         d(text="Floating button").must_wait()
@@ -218,6 +217,17 @@ def overlay():
             if rgb == (129, 241, 197)]
     assert len(mint) > 200, "missing floating microphone in the external editor"
     x, y = [round(sum(axis) / len(mint)) for axis in zip(*mint)]
+    # Move away from the editor text before recording. A drag must not
+    # start dictation, otherwise the next tap will finish it prematurely.
+    sh(f"input swipe {x} {y} {x} {y - 200} 350")
+    time.sleep(.6)
+    moved = capture("moved")
+    moved_mint = [(i % moved.width, i // moved.width) for i, rgb in enumerate(moved.getdata())
+                  if rgb == (129, 241, 197)]
+    assert len(moved_mint) > 200
+    previous_y = y
+    x, y = [round(sum(axis) / len(moved_mint)) for axis in zip(*moved_mint)]
+    assert y < previous_y - 100
     sh(f"input tap {x} {y}")
     time.sleep(1)
     inject()
@@ -258,6 +268,7 @@ def overlay():
     points = [(i % w, i // w) for i, (r, g, b) in enumerate(screen.getdata())
               if g - r > 20 and g > b and i % w > w * .6 and h * .3 < i // w < h * .7]
     assert len(points) > len(mint)
+    assert not any(screen.getpixel(point) == (129, 241, 197) for point in points)
     x, y = [round(sum(axis) / len(points)) for axis in zip(*points)]
     hold = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "input", "swipe",
                              str(x), str(y), str(x), str(y), "3500"])
@@ -272,7 +283,11 @@ def overlay():
     open_app()
     d(text="Allow microphone").must_wait()
     assert "FloatingButtonService" not in sh("dumpsys activity services " + PACKAGE)
-    print("Permission revocation verified")
+    d(description="Settings").click()
+    d(textStartsWith="Hold to dictate").must_wait()
+    assert not d(text="60 dp").exists and not d(text="0%").exists
+    shot("restored")
+    print("Permission revocation and preference persistence verified")
 
 
 def report():
