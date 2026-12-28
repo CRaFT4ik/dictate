@@ -47,6 +47,10 @@ All three platforms support **Start at login**. Move the app to its permanent lo
 
 ### macOS 13+
 
+**First launch from GitHub Releases.** The Apple Silicon build is ad hoc signed and has not been notarized by Apple. Extract the ZIP, move Dictate.app to Applications and open that copy. If macOS cannot verify the developer, first check that you trust the source. Compare `shasum -a 256 ~/Downloads/Dictate-macos.zip` with the corresponding entry in the same release’s `SHA256SUMS.txt`. A match confirms that the archive matches the release. It does not replace Apple’s checks.
+
+Follow [Apple’s instructions](https://support.apple.com/en-us/102445). After trying to launch Dictate, choose System Settings → Privacy & Security → Open Anyway. When the warning appears again, click Open. Look for Dictate in the menu bar. If the checksum differs or the system reports malware or damage, do not launch the file. If approval is unavailable, you can build locally without Homebrew.
+
 On a Mac with Xcode Command Line Tools, run `bash platforms/macos/build.sh` from the project root. The script downloads missing uv and Rust tools into your user cache, builds and extracts `dist/Dictate-macos.zip`, and reveals `dist/Dictate.app` in Finder. Quit Dictate with ⌘Q before rebuilding. Each successful build replaces the previous app in `dist`. The ad hoc signed app targets the build Mac’s architecture and includes Python. The first model download requires internet access.
 
 Allow microphone access. The desktop UI registers shortcuts without Input Monitoring. Shortcut dictation pastes into the active app with a trailing space. The microphone button records to history only. For automatic paste, click “Request access” in the Dictate warning and open settings from the macOS prompt. The pane name varies by macOS version. Until access is granted, text is copied to the clipboard.
