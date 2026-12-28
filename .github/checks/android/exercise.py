@@ -111,7 +111,14 @@ def check_navigation():
     sh("cmd uimode night yes")
     sh("wm density 360")  # 320 dp wide
     sh("settings put system font_scale 1.3")
-    time.sleep(2)
+    # Window recreation may take several seconds on software-rendered devices.
+    def compact_dark_frame():
+        screen = d.screenshot().convert("RGB")
+        return (max(screen.getpixel((4, 90))) < 80 and
+                d(text="Allow microphone").exists and
+                d(text="00:00").info["bounds"]["top"] < d(text="Allow microphone").info["bounds"]["top"] - 80)
+    wait(compact_dark_frame, "dark mode and compact timer layout")
+    time.sleep(1)
     shot("dark-large")
     sh("wm density reset")
     sh("settings put system font_scale 1.0")
