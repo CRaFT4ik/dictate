@@ -30,19 +30,34 @@ jobs:
           grep ' Dictate-android.apk$' SHA256SUMS.txt | sha256sum -c
       - name: Start an isolated Android 15 emulator
         run: |
-          sudo chmod 666 /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          sudo chown "$USER" /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+      - name: Boot the test device
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6 -p "$ANDROID_AVD_HOME/dictate-test.avd"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           apksigner verify --print-certs Dictate-android.apk
+          if [[ ! -e "$ANDROID_AVD_HOME/dictate-test.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/dictate-test.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/dictate-test.ini"
+          fi
+          emulator -list-avds | grep -Fx dictate-test
           adb start-server
-          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$ANDROID_HOME/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
           curl -fsSL --retry 3 https://raw.githubusercontent.com/alphacep/vosk-api/master/python/example/test.wav -o speech.wav
-          timeout 200 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for attempt in {1..100}; do
+            kill -0 "$emulator_pid" 2>/dev/null || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            if timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb shell input keyevent 82
           adb install -g Dictate-android.apk
           bash .github/checks/android/editor.sh
