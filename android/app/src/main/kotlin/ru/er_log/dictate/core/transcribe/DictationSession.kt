@@ -95,7 +95,7 @@ internal class DictationSession(
             }
             return
         }
-        val target = if (source == Source.Overlay) PasteAccessibilityService.target.value ?: return else null
+        val target = if (source == Source.Overlay) PasteAccessibilityService.target ?: return else null
         val current = Capture(source, SystemClock.elapsedRealtime(), target = target)
         if (vibrate.value) pulse()
         // The five-minute capture limit also bounds queued audio on slow phones.

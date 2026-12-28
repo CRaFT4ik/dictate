@@ -49,18 +49,21 @@ public class SettingsStore(private val context: Context) {
             prefs[TAP] ?: defaults.tapToToggle,
             (prefs[SIZE] ?: defaults.sizeDp).coerceIn(OverlayPreferences.MIN_SIZE, OverlayPreferences.MAX_SIZE),
             (prefs[TRANSPARENCY] ?: defaults.transparency).coerceIn(0, OverlayPreferences.MAX_TRANSPARENCY),
+            prefs[KEYBOARD_ONLY] ?: defaults.keyboardOnly,
         )
     }.distinctUntilChanged()
 
     suspend fun setOverlay(value: OverlayPreferences) {
         dataStore.edit {
             it[TAP] = value.tapToToggle
+            it[KEYBOARD_ONLY] = value.keyboardOnly
             it[SIZE] = value.sizeDp
             it[TRANSPARENCY] = value.transparency
         }
     }
 
     private companion object {
+        val KEYBOARD_ONLY = booleanPreferencesKey("overlay_keyboard_only")
         val TAP = booleanPreferencesKey("overlay_tap_to_toggle")
         val SIZE = intPreferencesKey("overlay_size_dp")
         val TRANSPARENCY = intPreferencesKey("overlay_transparency")

@@ -13,7 +13,7 @@ internal class PasteControllerImpl : PasteController {
     override suspend fun paste(text: String, target: InputTarget): PasteResult {
         val service = PasteAccessibilityService.holder.get() ?: return PasteResult.NotAvailable
         fun focused() = service.focusedInput()?.takeIf {
-            PasteAccessibilityService.target.value === target && target.matches(it)
+            PasteAccessibilityService.target === target && target.matches(it)
         }
         return try {
             val node = focused() ?: return PasteResult.NoFocus
@@ -23,7 +23,7 @@ internal class PasteControllerImpl : PasteController {
             // Let the editor handle its own composing region, formatting and selection.
             // AccessibilityInputConnection is main-thread only and commitText returns void.
             if (Build.VERSION.SDK_INT >= 33 && withContext(Dispatchers.Main.immediate) {
-                    PasteAccessibilityService.target.value === target && commit(service, node, text)
+                    PasteAccessibilityService.target === target && commit(service, node, text)
                 }) {
                 repeat(6) {
                     delay(60)

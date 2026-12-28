@@ -4,6 +4,7 @@ data class OverlayPreferences(
     val tapToToggle: Boolean = true,
     val sizeDp: Int = 60,
     val transparency: Int = 0,
+    val keyboardOnly: Boolean = true,
 ) {
     val opacity get() = 1f - transparency / 100f
 

@@ -25,7 +25,7 @@ On macOS, grant Accessibility access for automatic paste. On Linux, use X11 for 
 
 During setup, grant microphone access and download FastConformer for English or GigaAM v3 for Russian. For the floating button, allow Dictate to display over other apps and enable its Accessibility service.
 
-The button appears in focused text fields except password fields. Tap once to record and again to insert. Leaving the field cancels recording. In Settings, you can switch to press-and-hold and adjust the button’s size and transparency.
+By default the button appears in a focused text field when the on-screen keyboard is open. For a physical keyboard, turn off **Only with the keyboard open** in Settings. Password fields are always excluded. Tap once to record and again to insert. Leaving the field cancels recording. In Settings, you can switch to press-and-hold and adjust the button’s size and transparency.
 
 The interface is available in English, Russian and Tatar. On Android 13 and later, choose the language in system Settings → Apps → Dictate → Language.
 

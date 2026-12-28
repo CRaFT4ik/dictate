@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Dictate</string>
     <string name="copyright" translatable="false">Eldar Tim. © 2026-now</string>
-    <string name="accessibility_service_description">The floating button appears when you focus an editable field. Dictate uses Accessibility to detect input focus and insert text.</string>
+    <string name="accessibility_service_description">Dictate uses Accessibility to detect focused fields and the on-screen keyboard, show the floating button and insert text.</string>
     <string name="floating_notification_channel">Dictate overlay</string>
     <string name="toast_no_focus">Could not insert text. Copied to clipboard.</string>
     <string name="toast_no_speech">No speech detected</string>
@@ -67,6 +67,9 @@
     <string name="restricted_info">If Android says this setting is restricted, open App info → ⋮ → Allow restricted settings. Only do this if you trust the APK. Then return to the permission. If the option is missing, your device or administrator may restrict it.</string>
     <string name="app_info">App info</string>
     <string name="open_manually">Open Android settings manually</string>
+    <string name="overlay_keyboard_only">Only with the keyboard open</string>
+    <string name="overlay_keyboard_hint">Hide the button when the on-screen keyboard closes.</string>
+    <string name="overlay_focus_hint">Show in focused fields, even with a physical keyboard.</string>
     <string name="overlay_toggle">Tap to start and stop</string>
     <string name="overlay_tap_hint">In a text field, tap to record and tap again to stop. Drag to move.</string>
     <string name="overlay_size">Size</string>

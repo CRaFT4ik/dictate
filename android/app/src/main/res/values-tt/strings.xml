@@ -64,6 +64,9 @@
     <string name="restricted_info">Android чикләү турында хәбәр итсә, «Кушымта турында» → ⋮ → «Чикләнгән көйләүләргә рөхсәт бирү» пунктын ачыгыз. APK файлына ышансагыз гына раслагыз. Аннары рөхсәткә кире кайтыгыз. Бу пункт булмаса, җайланма яки администратор чикләү куйган булырга мөмкин.</string>
     <string name="app_info">Кушымта турында</string>
     <string name="open_manually">Android көйләүләрен кулдан ачыгыз</string>
+    <string name="overlay_keyboard_only">Клавиатура ачык булганда гына</string>
+    <string name="overlay_keyboard_hint">Экран клавиатурасы ябылгач, төймә яшерелә.</string>
+    <string name="overlay_focus_hint">Физик клавиатура белән дә актив кертү кырында төймә күренә.</string>
     <string name="overlay_toggle">Басып яздыру</string>
     <string name="overlay_tap_hint">Кертү кырында яздыру өчен бер басыгыз, туктату өчен кабат басыгыз. Күчерү өчен сөйрәгез.</string>
     <string name="overlay_size">Зурлык</string>

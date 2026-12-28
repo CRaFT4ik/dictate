@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.accessibility.AccessibilityNodeInfo as Node
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -17,12 +18,15 @@ internal class InputTarget(val window: Int, val node: Int) {
     fun matches(candidate: Node) = window == candidate.windowId && node == candidate.hashCode()
 }
 
+internal data class Editor(val target: InputTarget, val keyboardVisible: Boolean)
+
 class PasteAccessibilityService : AccessibilityService() {
     companion object {
         internal val connected = MutableStateFlow(false)
         internal val holder = AtomicReference<PasteAccessibilityService?>()
-        private val focused = MutableStateFlow<InputTarget?>(null)
-        internal val target = focused.asStateFlow()
+        private val focused = MutableStateFlow<Editor?>(null)
+        internal val editor = focused.asStateFlow()
+        internal val target get() = focused.value?.target
     }
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
@@ -40,10 +44,12 @@ class PasteAccessibilityService : AccessibilityService() {
                     return@collectLatest
                 }
                 while (isActive) {
-                    val previous = focused.value
+                    val previous = target
                     val next = withContext(Dispatchers.IO) {
                         stableInput(previous)?.let { node ->
-                            previous?.takeIf { it.matches(node) } ?: InputTarget(node.windowId, node.hashCode())
+                            val field = previous?.takeIf { it.matches(node) }
+                                ?: InputTarget(node.windowId, node.hashCode())
+                            Editor(field, keyboardVisible())
                         }
                     }
                     if (holder.get() !== this@PasteAccessibilityService) return@collectLatest
@@ -56,6 +62,24 @@ class PasteAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    // The overlay is not focusable. Check the system IME window, not the
+    // overlay's insets or the input connection, which survives pressing Back.
+    @Suppress("DEPRECATION")
+    private fun keyboardVisible(): Boolean = try {
+        val snapshot = windows
+        try {
+            snapshot.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+        } finally {
+            if (android.os.Build.VERSION.SDK_INT < 33) snapshot.forEach { it.recycle() }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     private fun unlocked() = getSystemService(PowerManager::class.java).isInteractive &&
@@ -99,7 +123,7 @@ class PasteAccessibilityService : AccessibilityService() {
         // Cursor motion in the current editor is not a focus transition. The periodic
         // check still covers editors that omit focus events.
         if (event != null && event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED &&
-            !event.isPassword && event.windowId == focused.value?.window) return
+            !event.isPassword && event.windowId == target?.window) return
         changes.trySend(Unit)
     }
 

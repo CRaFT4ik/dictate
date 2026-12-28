@@ -64,6 +64,9 @@
     <string name="restricted_info">Если Android сообщает об ограничении, откройте «О приложении» → ⋮ → «Разрешить доступ к настройкам». Подтверждайте только если доверяете APK. Затем вернитесь к разрешению. Если пункта нет, возможны ограничения устройства или администратора.</string>
     <string name="app_info">О приложении</string>
     <string name="open_manually">Откройте настройки Android вручную</string>
+    <string name="overlay_keyboard_only">Только при открытой клавиатуре</string>
+    <string name="overlay_keyboard_hint">Кнопка скрывается вместе с экранной клавиатурой.</string>
+    <string name="overlay_focus_hint">Кнопка видна в активном поле даже с физической клавиатурой.</string>
     <string name="overlay_toggle">Запись по нажатию</string>
     <string name="overlay_tap_hint">В поле ввода нажмите для записи, ещё раз — для остановки. Перетащите для перемещения.</string>
     <string name="overlay_size">Размер</string>

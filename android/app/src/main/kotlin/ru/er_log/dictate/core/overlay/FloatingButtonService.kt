@@ -118,12 +118,18 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                                 }
                             }
                     }
-                    PasteAccessibilityService.target.collect { field ->
-                        val recording = session.capture.value
-                        if (recording?.source == Source.Overlay && recording.target !== field) {
-                            session.finish(Source.Overlay, discard = true)
+                    val keyboardOnly = settings.overlay.map { it.keyboardOnly }.distinctUntilChanged()
+                    combine(PasteAccessibilityService.editor, keyboardOnly, session.capture) { editor, required, capture ->
+                        val visible = editor != null && (!required || editor.keyboardVisible)
+                        Triple(editor?.target, visible, capture)
+                    }.collect { (field, visible, recording) ->
+                        if (recording?.source == Source.Overlay && !recording.processing &&
+                            (!visible || recording.target !== field)) {
+                            // Never leave an invisible microphone running. Closing just the
+                            // keyboard ends dictation normally if the editor is unchanged.
+                            session.finish(Source.Overlay, discard = recording.target !== field)
                         }
-                        view.visibility = if (field == null) View.INVISIBLE else View.VISIBLE
+                        view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
                     }
                 } catch (e: CancellationException) {
                     throw e

@@ -42,19 +42,13 @@ internal fun OverlayControls(style: OverlayPreferences, enabled: Boolean, toggle
             }
             Switch(checked = enabled, onCheckedChange = null)
         }
-        Row(Modifier.fillMaxWidth().toggleable(style.tapToToggle, role = Role.Checkbox,
-            onValueChange = { change(style.copy(tapToToggle = it)) }).padding(horizontal = 18.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).animateContentSize()) {
-                Text(stringResource(R.string.overlay_toggle), style = MaterialTheme.typography.titleMedium)
-                AnimatedContent(style.tapToToggle, transitionSpec = {
-                    slideInVertically { it } togetherWith slideOutVertically { -it }
-                }, label = "Recording mode") { tap ->
-                    Text(stringResource(if (tap) R.string.overlay_tap_hint else R.string.overlay_hint),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                }
-            }
-            Checkbox(checked = style.tapToToggle, onCheckedChange = null)
+        OverlayOption(style.keyboardOnly, R.string.overlay_keyboard_only,
+            R.string.overlay_keyboard_hint, R.string.overlay_focus_hint) {
+            change(style.copy(keyboardOnly = it))
+        }
+        OverlayOption(style.tapToToggle, R.string.overlay_toggle,
+            R.string.overlay_tap_hint, R.string.overlay_hint) {
+            change(style.copy(tapToToggle = it))
         }
         Column(Modifier.padding(horizontal = 18.dp)) {
             Adjustment(stringResource(R.string.overlay_size), style.sizeDp, " dp",
@@ -64,6 +58,24 @@ internal fun OverlayControls(style: OverlayPreferences, enabled: Boolean, toggle
             Adjustment(stringResource(R.string.overlay_transparency), style.transparency, "%",
                 0, OverlayPreferences.MAX_TRANSPARENCY, 5) { change(style.copy(transparency = it)) }
         }
+    }
+}
+
+@Composable
+private fun OverlayOption(checked: Boolean, title: Int, onHint: Int, offHint: Int, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = change)
+        .padding(horizontal = 18.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).animateContentSize()) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            AnimatedContent(checked, transitionSpec = {
+                slideInVertically { it } togetherWith slideOutVertically { -it }
+            }, label = "Overlay option") { enabled ->
+                Text(stringResource(if (enabled) onHint else offHint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Checkbox(checked = checked, onCheckedChange = null)
     }
 }
 
