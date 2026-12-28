@@ -83,6 +83,7 @@ def edge_back(right=False):
 def inject():
     with wave.open("speech.wav") as wav:
         fmt = api.AudioFormat(samplingRate=wav.getframerate(), format=api.AudioFormat.AUD_FMT_S16)
+
         def packets():
             while chunk := wav.readframes(320):
                 yield api.AudioPacket(format=fmt, audio=chunk)
@@ -108,9 +109,11 @@ def check_navigation():
     open_app()
     print("Both back edges returned from Settings")
     sh("cmd uimode night yes")
+    sh("wm density 360")  # 320 dp wide
     sh("settings put system font_scale 1.3")
     time.sleep(2)
     shot("dark-large")
+    sh("wm density reset")
     sh("settings put system font_scale 1.0")
     sh("cmd uimode night no")
     time.sleep(2)
@@ -145,7 +148,6 @@ def models():
     d(text="Use model").click()
     time.sleep(.7)
     shot("switch")
-    time.sleep(.6)
     d(text="Use model").click()
     time.sleep(.7)
     d(description="Delete model")[0].click()
@@ -158,18 +160,6 @@ def models():
     print("Model installation, switching and deletion verified")
 
 
-def probe():
-    sh("am start -W -n test.dictate.editor/.Editor --ez probe true")
-    time.sleep(2)
-    inject()
-    d(text="Probe done").must_wait(timeout=20)
-    raw = subprocess.check_output(["adb", "-s", "emulator-5554", "exec-out",
-        "run-as", "test.dictate.editor", "cat", "files/probe.raw"])
-    import audioop
-    print("Probe RMS", [audioop.rms(raw[i:i+32000], 2) for i in range(0, len(raw), 32000)])
-    d.press("back")
-
-
 def speech():
     sh("svc wifi disable")
     sh("svc data disable")
@@ -178,7 +168,6 @@ def speech():
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")
-
     inject()
     d(description="Stop recording").click()
     time.sleep(3)
@@ -208,13 +197,14 @@ def overlay():
     sh("settings put secure enabled_accessibility_services " + PACKAGE + "/.core.accessibility.PasteAccessibilityService")
     sh("settings put secure accessibility_enabled 1")
     time.sleep(2)
-    print(sh("dumpsys accessibility | grep -i dictate | cut -c1-180 | head -8"))
     sh("am start -W -n test.dictate.editor/.Editor")
     time.sleep(2)
+
     def capture(name):
         png = subprocess.check_output(["adb", "-s", "emulator-5554", "exec-out", "screencap", "-p"])
         (EVIDENCE / (name + ".png")).write_bytes(png)
         return Image.open(io.BytesIO(png)).convert("RGB")
+
     screen = capture("editor")
     mint = [(i % screen.width, i // screen.width) for i, rgb in enumerate(screen.getdata())
             if rgb == (129, 241, 197)]
@@ -225,12 +215,13 @@ def overlay():
     time.sleep(1)
     inject()
     hold.wait(timeout=20)
-    time.sleep(15)
-    capture("paste")
+    # Keep UiAutomation disconnected until offline decoding and paste finish.
+    time.sleep(18)
     d.start_uiautomator()
     editor = d(className="android.widget.EditText")
     wait(lambda: "zero" in editor.get_text(), "external insertion", 10)
-    assert editor.get_text().startswith("Before ") and editor.get_text().endswith(" after")
+    text = editor.get_text()
+    assert text.startswith("Before ") and "[selection]" not in text and text.endswith("  after"), repr(text)
     shot("inserted")
     print("Overlay press, recognition and external selection replacement verified")
     sh("appops set " + PACKAGE + " SYSTEM_ALERT_WINDOW deny")
@@ -259,7 +250,6 @@ def report():
 
 try:
     sh("logcat -c")
-    probe()
     open_app()
     d(text="Automatic paste").must_wait()
     time.sleep(1)

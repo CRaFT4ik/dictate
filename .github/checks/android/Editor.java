@@ -13,10 +13,6 @@ public class Editor extends Activity {
         super.onCreate(state);
         EditText field = new EditText(this);
         setContentView(field);
-        if (getIntent().getBooleanExtra("probe", false)) {
-            new Thread(() -> probe(field)).start();
-            return;
-        }
         if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
             Uri uri = getIntent().getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
             try (InputStream source = getContentResolver().openInputStream(uri)) {
@@ -31,24 +27,6 @@ public class Editor extends Activity {
             field.setText("Before [selection] after");
             field.requestFocus();
             field.setSelection(7, 18);
-        }
-    }
-
-    private void probe(EditText field) {
-        android.media.AudioRecord recorder = new android.media.AudioRecord(
-            android.media.MediaRecorder.AudioSource.MIC, 16000, 16, 2, 16384);
-        try {
-            recorder.startRecording();
-            byte[] data = new byte[16000 * 2 * 13];
-            int count = recorder.read(data, 0, data.length);
-            try (java.io.FileOutputStream out = openFileOutput("probe.raw", MODE_PRIVATE)) {
-                out.write(data, 0, count);
-            }
-            runOnUiThread(() -> field.setText("Probe done"));
-        } catch (Exception e) {
-            runOnUiThread(() -> field.setText(e.toString()));
-        } finally {
-            recorder.release();
         }
     }
 }
