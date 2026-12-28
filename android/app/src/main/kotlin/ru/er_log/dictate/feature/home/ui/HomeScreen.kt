@@ -22,6 +22,7 @@ import org.koin.compose.koinInject
 import ru.er_log.dictate.feature.models.DownloadCards
 import ru.er_log.dictate.feature.models.rememberModelJobs
 import ru.er_log.dictate.R
+import ru.er_log.dictate.feature.updates.UpdateCard
 import ru.er_log.dictate.core.models.ModelStore
 import ru.er_log.dictate.core.theme.Coral
 import ru.er_log.dictate.core.transcribe.*
@@ -45,56 +46,59 @@ fun HomeScreen(viewModel: PermissionsViewModel = koinViewModel(), onNavigateToSe
     }
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(), color = colors.background) {
-        Column(Modifier.safeDrawingPadding().widthIn(max = 680.dp).fillMaxWidth()
-            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val ink = colors.primary
-                Canvas(Modifier.size(28.dp)) {
-                    listOf(.25f, .65f, .88f, .42f, .2f).forEachIndexed { index, h ->
-                        val x = size.width * (0.08f + index * 0.21f)
-                        drawLine(ink, Offset(x, center.y * (1 - h)), Offset(x, center.y * (1 + h)),
-                            3.2.dp.toPx(), StrokeCap.Round)
+        Column(Modifier.safeDrawingPadding().widthIn(max = 680.dp).fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val ink = colors.primary
+                    Canvas(Modifier.size(28.dp)) {
+                        listOf(.25f, .65f, .88f, .42f, .2f).forEachIndexed { index, h ->
+                            val x = size.width * (0.08f + index * 0.21f)
+                            drawLine(ink, Offset(x, center.y * (1 - h)), Offset(x, center.y * (1 + h)),
+                                3.2.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                    Text(stringResource(R.string.app_name), Modifier.padding(start = 9.dp).weight(1f),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    val ready = hasModel && mic
+                    val dot = when {
+                        capture != null -> Coral
+                        ready -> colors.primary
+                        else -> androidx.compose.ui.graphics.Color(0xFFCE9236)
+                    }
+                    Box(Modifier.size(14.dp).background(dot.copy(alpha = 0.14f), CircleShape)
+                        .padding(3.dp).background(dot, CircleShape))
+                    Text(stringResource(when {
+                        capture?.processing == true -> R.string.working
+                        capture != null -> R.string.listening
+                        ready -> R.string.ready
+                        else -> R.string.setup
+                    }), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium)
+                    OutlinedIconButton(onClick = onNavigateToSettings, shape = MaterialTheme.shapes.medium,
+                        border = BorderStroke(1.dp, colors.outlineVariant)) {
+                        Icon(Icons.Default.Settings, stringResource(R.string.settings_title), Modifier.size(21.dp))
                     }
                 }
-                Text(stringResource(R.string.app_name), Modifier.padding(start = 9.dp).weight(1f),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                val ready = hasModel && mic
-                val dot = when {
-                    capture != null -> Coral
-                    ready -> colors.primary
-                    else -> androidx.compose.ui.graphics.Color(0xFFCE9236)
+                Studio(capture, session.level, hasModel, mic, downloading, onAction = {
+                    when {
+                        capture != null -> session.finish(Source.Studio)
+                        !hasModel -> onNavigateToSettings()
+                        !mic -> access(Permission.Microphone)
+                        else -> session.start(Source.Studio)
+                    }
+                }, onCancel = { session.finish(Source.Studio, discard = true) })
+                PermissionWarning(state, access)
+                DownloadCards(onNavigateToSettings, jobs)
+                val preview by session.preview.collectAsStateWithLifecycle()
+                if (preview.isNotBlank() && capture?.source == Source.Studio) {
+                    Text(preview.takeLast(250), style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
                 }
-                Box(Modifier.size(14.dp).background(dot.copy(alpha = 0.14f), CircleShape)
-                    .padding(3.dp).background(dot, CircleShape))
-                Text(stringResource(when {
-                    capture?.processing == true -> R.string.working
-                    capture != null -> R.string.listening
-                    ready -> R.string.ready
-                    else -> R.string.setup
-                }), Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium)
-                OutlinedIconButton(onClick = onNavigateToSettings, shape = MaterialTheme.shapes.medium,
-                    border = BorderStroke(1.dp, colors.outlineVariant)) {
-                    Icon(Icons.Default.Settings, stringResource(R.string.settings_title), Modifier.size(21.dp))
-                }
+                UpdateCard()
+                StatsCard()
+                RecentPhrases(session)
             }
-            Studio(capture, session.level, hasModel, mic, downloading, onAction = {
-                when {
-                    capture != null -> session.finish(Source.Studio)
-                    !hasModel -> onNavigateToSettings()
-                    !mic -> access(Permission.Microphone)
-                    else -> session.start(Source.Studio)
-                }
-            }, onCancel = { session.finish(Source.Studio, discard = true) })
-            PermissionWarning(state, access)
-            DownloadCards(onNavigateToSettings, jobs)
-            val preview by session.preview.collectAsStateWithLifecycle()
-            if (preview.isNotBlank() && capture?.source == Source.Studio) {
-                Text(preview.takeLast(250), style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
-            }
-            StatsCard()
-            RecentPhrases(session)
             val underline = SpanStyle(textDecoration = TextDecoration.Underline)
             val copyright = stringResource(R.string.copyright)
             Text(buildAnnotatedString {

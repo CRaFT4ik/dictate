@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import ru.er_log.dictate.R
+import ru.er_log.dictate.feature.updates.UpdateCard
 import ru.er_log.dictate.core.diagnostics.Journal
 import ru.er_log.dictate.feature.models.DownloadCards
 import ru.er_log.dictate.feature.models.ModelShortcut
@@ -76,6 +77,7 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
                     Preference(stringResource(R.string.settings_vibrate_on_record), vibrate, viewModel::setVibrateOnRecord)
                 }
             }
+            UpdateCard(settings = true)
             Spacer(Modifier.weight(1f))
             Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
                 TextButton(onClick = { scope.launch { Journal.share(context) } },

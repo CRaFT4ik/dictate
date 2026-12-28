@@ -79,4 +79,16 @@
     <string name="setup_step">Адым %1$d / %2$d</string>
     <string name="setup_continue">Дәвам итү</string>
     <string name="setup_later">Соңрак көйләүләрдә тәмамлау</string>
+    <string name="new_build">Dictate яңартуы · Җыелма %1$d</string>
+    <string name="update_later">Бу версияне үткәреп җибәрү</string>
+    <string name="install_failed">Яңартуны урнаштырып булмады.</string>
+    <string name="install_permission">Android көйләүләрендә Dictate кушымтасына яңартулар урнаштырырга рөхсәт итегез.</string>
+    <string name="install_hint">Урнаштырганда Android Dictate кушымтасын ябарга мөмкин.</string>
+    <string name="update_failed">Яңартуны алып булмады. Интернетны тикшерегез һәм кабатлагыз.</string>
+    <string name="update_size">Йөкләү күләме · %1$s</string>
+    <string name="install_update">Урнаштыру</string>
+    <string name="download_update">Йөкләү</string>
+    <string name="up_to_date">Соңгы версия урнаштырылган</string>
+    <string name="checking_update">Тикшерәбез…</string>
+    <string name="check_updates">Яңартуларны тикшерү</string>
 </resources>

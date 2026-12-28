@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import org.koin.android.ext.android.get
 import ru.er_log.dictate.core.models.ModelStore
+import ru.er_log.dictate.core.updates.Updates
+import ru.er_log.dictate.core.updates.InstallState
 import ru.er_log.dictate.feature.permissions.data.accessibilityEnabled
 import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.feature.permissions.ui.SetupScreen
@@ -57,6 +59,21 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            val updates = withContext(Dispatchers.IO) { get<Updates>().also { it.schedule() } }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                updates.installer.status.collect { status ->
+                    if (status is InstallState.Confirm) {
+                        updates.installer.confirming()
+                        try {
+                            startActivity(status.intent)
+                        } catch (_: RuntimeException) {
+                            updates.installer.failed()
+                        }
+                    }
+                }
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 // A service bind may finish after the settings activity has returned.

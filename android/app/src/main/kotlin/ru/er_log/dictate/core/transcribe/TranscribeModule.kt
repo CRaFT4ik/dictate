@@ -6,6 +6,6 @@ import ru.er_log.dictate.core.models.ModelStore
 
 public val transcribeModule = module {
     single { ModelStore(androidContext()) }
-    single { DictationSession(androidContext(), get(), get(), get(), get(), get(), get()) }
+    single { DictationSession(androidContext(), get(), get(), get(), get(), get(), get(), get()) }
     single<DictateRepository> { DictateRepositoryImpl(get()) }
 }

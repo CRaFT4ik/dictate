@@ -82,4 +82,16 @@
     <string name="setup_step">Step %1$d of %2$d</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_later">Finish setup later in Settings</string>
+    <string name="new_build">Dictate update · Build %1$d</string>
+    <string name="update_later">Dismiss this version</string>
+    <string name="install_failed">Could not install this update.</string>
+    <string name="install_permission">Allow Dictate to install updates in system settings.</string>
+    <string name="install_hint">Android may close Dictate during installation.</string>
+    <string name="update_failed">Update unavailable. Check your connection and retry.</string>
+    <string name="update_size">Download size · %1$s</string>
+    <string name="install_update">Install</string>
+    <string name="download_update">Download</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="checking_update">Checking…</string>
+    <string name="check_updates">Check for updates</string>
 </resources>

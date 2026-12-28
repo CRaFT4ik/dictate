@@ -20,6 +20,7 @@ import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.core.accessibility.PasteController
 import ru.er_log.dictate.core.accessibility.PasteResult
 import ru.er_log.dictate.core.audio.AudioCapture
+import ru.er_log.dictate.core.updates.UpdateInstaller
 import ru.er_log.dictate.core.models.ModelStore
 import ru.er_log.dictate.core.models.progressLabel
 import ru.er_log.dictate.core.prefs.SettingsStore
@@ -43,6 +44,7 @@ internal class DictationSession(
     private val paste: PasteController,
     private val settings: SettingsStore,
     private val stats: RecognitionLogger,
+    private val installer: UpdateInstaller,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val state = MutableStateFlow<Capture?>(null)
@@ -80,6 +82,7 @@ internal class DictationSession(
 
     fun start(source: Source) {
         if (state.value != null) return
+        if (installer.busy) return notify(R.string.model_installing)
         if (models.library.value.active == null) {
             scope.launch {
                 val jobs = models.downloads.filterNotNull().first()

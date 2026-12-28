@@ -79,4 +79,16 @@
     <string name="setup_step">Шаг %1$d из %2$d</string>
     <string name="setup_continue">Продолжить</string>
     <string name="setup_later">Завершить позже в настройках</string>
+    <string name="new_build">Обновление Dictate · Сборка %1$d</string>
+    <string name="update_later">Пропустить эту версию</string>
+    <string name="install_failed">Не удалось установить обновление.</string>
+    <string name="install_permission">Разрешите Dictate устанавливать обновления в настройках Android.</string>
+    <string name="install_hint">При установке Android может закрыть Dictate.</string>
+    <string name="update_failed">Не удалось получить обновление. Проверьте соединение и повторите.</string>
+    <string name="update_size">Размер загрузки · %1$s</string>
+    <string name="install_update">Установить</string>
+    <string name="download_update">Скачать</string>
+    <string name="up_to_date">Установлена последняя версия</string>
+    <string name="checking_update">Проверяем…</string>
+    <string name="check_updates">Проверить обновления</string>
 </resources>
