@@ -1,25 +1,22 @@
 package ru.er_log.dictate.core.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.InputMethod
 import android.app.KeyguardManager
 import android.content.Intent
+import android.os.Build
 import android.os.PowerManager
+import android.text.InputType
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.accessibility.AccessibilityNodeInfo as Node
+import android.view.inputmethod.EditorInfo
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.atomic.AtomicReference
 import ru.er_log.dictate.core.overlay.FloatingButtonService
-
-// Identity changes on each focus transition, including a return to the same field.
-// Never retain a node, its contents, or the user's selection while watching focus.
-internal class InputTarget(val window: Int, val node: Int) {
-    fun matches(candidate: Node) = window == candidate.windowId && node == candidate.hashCode()
-}
-
-internal data class Editor(val target: InputTarget, val keyboardVisible: Boolean)
 
 class PasteAccessibilityService : AccessibilityService() {
     companion object {
@@ -32,108 +29,142 @@ class PasteAccessibilityService : AccessibilityService() {
 
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var watcher: Job? = null
+    @Volatile private var session: InputSession? = null
+    @Volatile private var sensitive = false
+
+    @RequiresApi(33)
+    override fun onCreateInputMethod(): InputMethod = object : InputMethod(this) {
+        override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+            super.onStartInput(attribute, restarting)
+            val owner = attribute.packageName
+            val previous = session
+            sensitive = passwordType(attribute.inputType)
+            session = when {
+                sensitive || owner.isNullOrEmpty() || attribute.inputType == InputType.TYPE_NULL -> null
+                restarting && previous?.owner == owner && previous.fieldId == attribute.fieldId -> previous
+                else -> InputSession(owner, attribute.fieldId)
+            }
+            changes.trySend(Unit)
+        }
+
+        override fun onFinishInput() {
+            super.onFinishInput()
+            session = null
+            sensitive = false
+            changes.trySend(Unit)
+        }
+    }
 
     override fun onServiceConnected() {
         holder.set(this)
         connected.value = true
         watcher?.cancel()
         watcher = CoroutineScope(Dispatchers.Main.immediate).launch {
-            // Restore the bound window when Android reconnects Accessibility
-            // after process death, even if the settings activity is not open.
             FloatingButtonService.onResume(this@PasteAccessibilityService)
-            // Only inspect focus while a floating window is subscribed.
             focused.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watching ->
                 if (!watching) {
                     focused.value = null
                     return@collectLatest
                 }
+                var settling = true
                 while (isActive) {
                     val previous = target
-                    val next = withContext(Dispatchers.IO) {
-                        stableInput(previous)?.let { node ->
-                            val field = previous?.takeIf { it.matches(node) }
-                                ?: InputTarget(node.windowId, node.hashCode())
-                            Editor(field, keyboardVisible())
-                        }
-                    }
+                    val input = session
+                    val next = withContext(Dispatchers.IO) { readEditor(input, previous) }
                     if (holder.get() !== this@PasteAccessibilityService) return@collectLatest
+                    if (session !== input) continue
                     focused.value = next
-                    // Some editors clear focus without sending a matching focus event.
-                    // Recheck only while visible, and coalesce bursts of layout events.
-                    if (next == null) changes.receive()
-                    else withTimeoutOrNull(400) { changes.receive() }
-                    delay(60)
+                    // An event can precede the new window tree. Confirm once
+                    // before showing, even if the first lookup found no editor.
+                    // A slower safety check handles missed focus changes.
+                    val timeout = when {
+                        settling -> 100L
+                        next != null -> 1200L
+                        else -> null
+                    }
+                    settling = if (timeout == null) {
+                        changes.receive()
+                        true
+                    } else withTimeoutOrNull(timeout) { changes.receive() } != null
+                    if (settling) delay(40)
                 }
             }
         }
     }
 
-    // The overlay is not focusable. Check the system IME window, not the
-    // overlay's insets or the input connection, which survives pressing Back.
-    @Suppress("DEPRECATION")
-    private fun keyboardVisible(): Boolean = try {
-        val snapshot = windows
-        try {
-            snapshot.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-        } finally {
-            if (android.os.Build.VERSION.SDK_INT < 33) snapshot.forEach { it.recycle() }
-        }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: IllegalStateException) {
-        false
-    } catch (_: SecurityException) {
-        false
-    }
-
     private fun unlocked() = getSystemService(PowerManager::class.java).isInteractive &&
         !getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    private fun Node.acceptsText() = isFocused && isVisibleToUser && isEnabled && !isPassword &&
+    private fun Node.isSensitiveField() = isPassword || passwordType(inputType)
+
+    private fun Node.acceptsText() = isFocused && isVisibleToUser && isEnabled && !isSensitiveField() &&
         (isEditable || actionList.any { it.id == Node.ACTION_SET_TEXT })
 
-    // Insertion always checks the live editor without waiting for a focus recovery.
-    internal fun focusedInput(): Node? = try {
-        if (unlocked()) findFocus(Node.FOCUS_INPUT)?.takeIf { it.acceptsText() } else null
+    // Some Compose hosts expose focus only through their virtual child tree.
+    private fun inputNode(): Node? {
+        val direct = findFocus(Node.FOCUS_INPUT)
+        if (direct != null && (direct.isSensitiveField() || direct.acceptsText())) return direct
+        return rootInActiveWindow?.findFocus(Node.FOCUS_INPUT) ?: direct
+    }
+
+    private inline fun <T> query(block: () -> T?): T? = try {
+        if (sensitive || !unlocked()) null else block()
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: IllegalStateException) {
         null
     } catch (_: SecurityException) {
         null
     }
 
-    // An IME editing a selection can briefly invalidate the accessibility snapshot.
-    // Retry only an absent node in the same window, never a known ineligible field.
-    private suspend fun stableInput(previous: InputTarget?): Node? {
+    @Suppress("DEPRECATION")
+    private fun readEditor(input: InputSession?, previous: InputTarget?): Editor? = query {
+        val snapshot = windows
         try {
-            for (attempt in 0..3) {
-                if (!unlocked()) return null
-                val node = findFocus(Node.FOCUS_INPUT)
-                if (node != null) return node.takeIf { it.acceptsText() }
-                if (previous == null || attempt == 3 || rootInActiveWindow?.windowId != previous.window) return null
-                delay(60)
+            val keyboard = snapshot.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            val node = inputNode()
+            if (node != null && (node.isSensitiveField() || !node.isEnabled)) return@query null
+            val field = node?.takeIf { it.acceptsText() }
+            val candidate = if (field != null) {
+                val sameApp = input?.takeIf { it.owner == field.packageName?.toString() }
+                InputTarget(field.windowId, field.hashCode(), sameApp)
+            } else {
+                // A virtual editor may have a live IME connection but no
+                // editable accessibility node. Require its own focused window.
+                if (input == null) return@query if (keyboard) Editor(null, true) else null
+                val app = snapshot.firstOrNull {
+                    it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                } ?: return@query null
+                if (app.root?.packageName?.toString() != input.owner) return@query null
+                InputTarget(app.id, null, input)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: IllegalStateException) {
-            return null
-        } catch (_: SecurityException) {
-            return null
+            val stable = previous?.takeIf { it.sameEditor(candidate) } ?: candidate
+            Editor(stable, keyboard)
+        } finally {
+            if (Build.VERSION.SDK_INT < 33) snapshot.forEach { it.recycle() }
         }
-        return null
     }
 
+    internal fun focusedInput(): Node? = query { inputNode()?.takeIf { it.acceptsText() } }
+
+    internal fun stillFocused(expected: InputTarget): Boolean {
+        if (target !== expected || expected.session == null || expected.session !== session) return false
+        return readEditor(session, expected)?.target === expected && session === expected.session
+    }
+
+    internal fun sameSession(expected: InputTarget): Boolean =
+        target === expected && session === expected.session && !sensitive && unlocked()
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (focused.subscriptionCount.value == 0) return
-        // Cursor motion in the current editor is not a focus transition. The periodic
-        // check still covers editors that omit focus events.
-        if (event != null && event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED &&
-            !event.isPassword && event.windowId == target?.window) return
-        changes.trySend(Unit)
+        // The XML subscription excludes content and selection events.
+        if (focused.subscriptionCount.value > 0) changes.trySend(Unit)
     }
 
     private fun disconnect() {
         watcher?.cancel()
         watcher = null
+        session = null
+        sensitive = false
         if (holder.compareAndSet(this, null)) {
             FloatingButtonService.detach(this)
             connected.value = false

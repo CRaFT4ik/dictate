@@ -266,12 +266,20 @@ def overlay():
     focus("F2")
     assert len(mic_pixels("editor")) > 200, "missing microphone over editor"
     assert not overlay_notification(), "idle microphone notification"
-    focus("BACK")
-    assert not mic_pixels("keyboard-closed"), "overlay with dismissed keyboard"
+    sh("input keyevent KEYCODE_BACK")
+    hidden = False
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        visible = len(mic_pixels("keyboard-closing")) > 200
+        assert not (hidden and visible), "microphone flashed back while closing keyboard"
+        hidden = not visible
+    assert hidden and not mic_pixels("keyboard-closed"), "overlay with dismissed keyboard"
     focus("F2")
     assert len(mic_pixels("keyboard-reopened")) > 200, "missing overlay after reopening keyboard"
     focus("F1")
     assert not mic_pixels("no-focus"), "overlay over a non-editable control"
+    focus("F5")
+    assert len(mic_pixels("ime-only")) > 200, "missing microphone over an IME-only editor"
     focus("F3")
     assert len(mic_pixels("numeric")) > 200, "no microphone over a numeric field"
     sh("input text 123456789012345678901234567890")

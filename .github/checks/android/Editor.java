@@ -15,7 +15,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 public class Editor extends Activity {
-    private EditText plain, numeric, password;
+    private EditText plain, numeric, password, virtualEditor;
     private Button outside;
 
     private void showKeyboard(EditText field) {
@@ -35,6 +35,7 @@ public class Editor extends Activity {
                     return true;
                 case KeyEvent.KEYCODE_F3: showKeyboard(numeric); return true;
                 case KeyEvent.KEYCODE_F4: showKeyboard(password); return true;
+                case KeyEvent.KEYCODE_F5: showKeyboard(virtualEditor); return true;
             }
         }
         return super.onKeyDown(key, event);
@@ -79,6 +80,16 @@ public class Editor extends Activity {
             password = new EditText(this);
             password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             password.setHint("Password");
+            // Exercise the IME path when the host exposes no editable node.
+            virtualEditor = new EditText(this) {
+                @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(info);
+                    info.setClassName(View.class.getName());
+                    info.setEditable(false);
+                    info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT);
+                }
+            };
+            virtualEditor.setHint("IME only");
             outside = new Button(this);
             outside.setFocusableInTouchMode(true);
             outside.setText("Outside the editor");
@@ -86,6 +97,7 @@ public class Editor extends Activity {
             panel.addView(numeric);
             panel.addView(password);
             panel.addView(outside);
+            panel.addView(virtualEditor);
             setContentView(panel);
             field.setText("Before [selection] after");
             field.requestFocus();

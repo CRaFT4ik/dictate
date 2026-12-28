@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import kotlinx.coroutines.delay
 import ru.er_log.dictate.core.accessibility.InputTarget
+import ru.er_log.dictate.core.accessibility.overlayState
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -73,19 +74,18 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                 NotificationChannel(CHANNEL, getString(R.string.floating_notification_channel),
                     NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
             instance = this
-            val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            val window = if (Build.VERSION.SDK_INT >= 30) {
-                val display = getSystemService(android.hardware.display.DisplayManager::class.java)
-                    .getDisplay(android.view.Display.DEFAULT_DISPLAY)
-                createDisplayContext(display).createWindowContext(type, null)
-            } else this
+            // The accessibility service supplies the window token. A normal
+            // application overlay can be covered by the IME itself.
+            val window = PasteAccessibilityService.holder.get() ?: return fail()
+            val type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
             manager = window.getSystemService(WINDOW_SERVICE) as WindowManager
             lifecycleScope.launch {
                 try {
                     val initial = settings.overlay.first()
                     val size = (initial.sizeDp * density).roundToInt()
                     params = WindowManager.LayoutParams(size, size, type,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT).apply {
                         gravity = Gravity.TOP or Gravity.START
                     }
                     val savedPosition = position.position.catch { Journal.event("Position read failed", it); emit(null) }.first()
@@ -114,23 +114,26 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                             if (capture?.source != Source.Overlay || capture.processing) leaveForeground()
                         }
                     }
+                    launch {
+                        // Never debounce the target used for recording or insertion.
+                        PasteAccessibilityService.editor.map { it?.target }.distinctUntilChanged().collect { field ->
+                            if (pendingField !== field) cancelStart()
+                            val capture = session.capture.value
+                            if (capture?.source == Source.Overlay && capture.target !== field) {
+                                session.finish(Source.Overlay, discard = true)
+                            }
+                        }
+                    }
                     val keyboardOnly = settings.overlay.map { it.keyboardOnly }.distinctUntilChanged()
                     combine(PasteAccessibilityService.editor, keyboardOnly) { editor, required ->
-                        Triple(editor?.target, required, editor?.keyboardVisible == true)
-                    }.distinctUntilChanged().collectLatest { (field, required, keyboard) ->
-                        if (pendingField !== field) cancelStart()
-                        val capture = session.capture.value
-                        if (capture?.source == Source.Overlay && capture.target !== field) {
-                            session.finish(Source.Overlay, discard = true)
-                        }
-                        val visible = field != null && (!required || keyboard)
-                        if (visible == (view.visibility == View.VISIBLE)) return@collectLatest
-                        // IME windows can disappear and reappear during a single Back
-                        // animation. A new snapshot cancels this delay. Never delay
-                        // hiding for an ineligible editor or a lost focus.
-                        if (field != null && required) delay(if (keyboard) 120L else 220L)
-                        if (!visible) finishRecording(discard = field == null)
-                        view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                        overlayState(editor, required)
+                    }.distinctUntilChanged().collectLatest { state ->
+                        if (state.visible == (view.visibility == View.VISIBLE)) return@collectLatest
+                        // New window events cancel pending transitions, while
+                        // selection updates never reset the visibility timer.
+                        delay(state.settleMs)
+                        if (!state.visible) finishRecording(discard = PasteAccessibilityService.target == null)
+                        view.visibility = if (state.visible) View.VISIBLE else View.INVISIBLE
                     }
                 } catch (e: CancellationException) {
                     throw e

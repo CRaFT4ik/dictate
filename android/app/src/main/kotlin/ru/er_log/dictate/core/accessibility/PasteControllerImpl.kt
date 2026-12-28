@@ -13,17 +13,26 @@ internal class PasteControllerImpl : PasteController {
     override suspend fun paste(text: String, target: InputTarget): PasteResult {
         val service = PasteAccessibilityService.holder.get() ?: return PasteResult.NotAvailable
         fun focused() = service.focusedInput()?.takeIf {
-            PasteAccessibilityService.target === target && target.matches(it)
+            service.sameSession(target) && it.windowId == target.window && it.hashCode() == target.node
         }
         return try {
-            val node = focused() ?: return PasteResult.NoFocus
+            val node = focused()
+            if (node == null) {
+                // A virtual editor may not expose text to Accessibility. Commit
+                // only to the same live input session, without a second write.
+                if (Build.VERSION.SDK_INT < 33 || !service.stillFocused(target)) return PasteResult.NoFocus
+                return withContext(Dispatchers.Main.immediate) {
+                    if (commit(service, target, target.session?.owner, text)) PasteResult.Success
+                    else PasteResult.NoFocus
+                }
+            }
             val old = node.text?.toString().orEmpty()
             val edit = insertAtSelection(old, node.textSelectionStart, node.textSelectionEnd, text,
                 node.isShowingHintText)
             // Let the editor handle its own composing region, formatting and selection.
             // AccessibilityInputConnection is main-thread only and commitText returns void.
             if (Build.VERSION.SDK_INT >= 33 && withContext(Dispatchers.Main.immediate) {
-                    PasteAccessibilityService.target === target && commit(service, node, text)
+                    commit(service, target, node.packageName?.toString(), text)
                 }) {
                 repeat(6) {
                     delay(60)
@@ -63,9 +72,10 @@ internal class PasteControllerImpl : PasteController {
     }
 
     @RequiresApi(33)
-    private fun commit(service: PasteAccessibilityService, node: Node, text: String): Boolean {
+    private fun commit(service: PasteAccessibilityService, target: InputTarget, owner: String?, text: String): Boolean {
+        if (owner == null || !service.sameSession(target)) return false
         val input = service.inputMethod ?: return false
-        if (!input.currentInputStarted || input.currentInputEditorInfo?.packageName != node.packageName?.toString()) {
+        if (!input.currentInputStarted || input.currentInputEditorInfo?.packageName != owner) {
             return false
         }
         val connection = input.currentInputConnection ?: return false
