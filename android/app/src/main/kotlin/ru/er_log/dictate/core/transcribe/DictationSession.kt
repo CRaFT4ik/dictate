@@ -80,10 +80,13 @@ internal class DictationSession(
         state.value = current
         decoder = scope.async(Dispatchers.Default) {
             try {
-                repository.transcribe(queue) { text ->
-                    if (text.isNotBlank() && partial.value.isEmpty()) Journal.event("First partial $source")
-                    partial.value = text
-                }
+                val preview: ((String) -> Unit)? = if (source == Source.Studio) {
+                    { text ->
+                        if (text.isNotBlank() && partial.value.isEmpty()) Journal.event("First partial $source")
+                        partial.value = text
+                    }
+                } else null
+                repository.transcribe(queue, preview)
             } finally {
                 queue.cancel()
             }

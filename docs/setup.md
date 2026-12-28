@@ -58,7 +58,7 @@ Complete the initial setup or defer it to Settings. The floating button starts a
 
 In **Settings → Speech models**, choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.
 
-The studio previews English as you speak and Russian at phrase boundaries. External editors receive the final text once when recording stops.
+The studio previews English as you speak. For Russian, it refines the preview about every two seconds and finalizes each phrase at a pause. External editors receive the final text once when recording stops.
 
 With JDK 17 and Android SDK 35 installed, run `cd android` and `./gradlew :app:assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
 

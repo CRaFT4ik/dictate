@@ -6,7 +6,7 @@ import ru.er_log.dictate.core.diagnostics.Journal
 import ru.er_log.dictate.core.models.ModelStore
 
 internal class DictateRepositoryImpl(private val models: ModelStore) : DictateRepository {
-    override suspend fun transcribe(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): TranscribeResult {
+    override suspend fun transcribe(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): TranscribeResult {
         return try {
             val text = models.recognize { it.recognize(audio, preview) } ?: return TranscribeResult.NoModel
             if (text.isBlank()) TranscribeResult.NoSpeech

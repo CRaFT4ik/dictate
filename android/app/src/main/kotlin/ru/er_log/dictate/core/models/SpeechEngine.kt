@@ -10,7 +10,7 @@ import kotlin.math.sqrt
 internal const val SAMPLE_RATE = 16_000
 
 internal interface SpeechEngine : AutoCloseable {
-    suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String
+    suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String
 
     companion object {
         fun load(model: SpeechModel, dir: File): SpeechEngine = when (model) {
@@ -34,7 +34,7 @@ private class EnglishEngine(dir: File) : SpeechEngine {
         }
     })
 
-    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String {
+    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val stream = recognizer.createStream()
         try {
             for (samples in audio) {
@@ -42,7 +42,7 @@ private class EnglishEngine(dir: File) : SpeechEngine {
                 while (recognizer.isReady(stream)) {
                     currentCoroutineContext().ensureActive()
                     recognizer.decode(stream)
-                    preview(recognizer.getResult(stream).text.trim())
+                    preview?.invoke(recognizer.getResult(stream).text.trim())
                 }
             }
             // Flush right context so the last word survives an immediate release.
@@ -73,30 +73,41 @@ private class RussianEngine(dir: File) : SpeechEngine {
         }
     })
 
-    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String {
+    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val phrases = mutableListOf<String>()
         val buffer = FloatArray(SAMPLE_RATE * 18)
         var used = 0
         var quiet = 0
         var voiced = 0
+        var previewAfter = 2 * SAMPLE_RATE
+        var lastHypothesis = ""
+        var previewSize = 0
+
+        fun decode(): String {
+            if (used == previewSize) return lastHypothesis
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(buffer.copyOf(used), SAMPLE_RATE)
+                recognizer.decode(stream)
+                return recognizer.getResult(stream).text.trim()
+            } finally {
+                stream.release()
+            }
+        }
+
         fun flush() {
             if (voiced >= SAMPLE_RATE / 12) {
-                val stream = recognizer.createStream()
-                try {
-                    stream.acceptWaveform(buffer.copyOf(used), SAMPLE_RATE)
-                    recognizer.decode(stream)
-                    val text = recognizer.getResult(stream).text.trim()
-                    if (text.isNotBlank()) {
-                        phrases.add(text)
-                        preview(phrases.joinToString(" "))
-                    }
-                } finally {
-                    stream.release()
+                val text = decode()
+                if (text.isNotBlank()) {
+                    phrases.add(text)
+                    preview?.invoke(phrases.joinToString(" "))
                 }
             }
             used = 0
             quiet = 0
             voiced = 0
+            previewSize = 0
+            previewAfter = 2 * SAMPLE_RATE
         }
         for (samples in audio) {
             currentCoroutineContext().ensureActive()
@@ -109,7 +120,18 @@ private class RussianEngine(dir: File) : SpeechEngine {
                 quiet = 0
             } else quiet += samples.size
             // Prefer a natural boundary before the maximum utterance length.
-            if (quiet >= SAMPLE_RATE / 2 || (used > SAMPLE_RATE * 8 && quiet >= SAMPLE_RATE / 5)) flush()
+            if (quiet >= SAMPLE_RATE / 2 || (used > SAMPLE_RATE * 8 && quiet >= SAMPLE_RATE / 5)) {
+                flush()
+            } else if (preview != null && used >= previewAfter && voiced >= SAMPLE_RATE / 3 && quiet == 0) {
+                // In the studio only, refine the unfinished phrase even during continuous
+                // speech. Back off on slow CPUs. Only a final decode appends to phrases.
+                val start = System.nanoTime()
+                lastHypothesis = decode()
+                previewSize = used
+                val elapsed = (System.nanoTime() - start) / 1e9
+                previewAfter = used + (SAMPLE_RATE * maxOf(2.0, elapsed * 6)).toInt()
+                if (lastHypothesis.isNotBlank()) preview((phrases + lastHypothesis).joinToString(" "))
+            }
         }
         flush()
         return phrases.joinToString(" ")
