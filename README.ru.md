@@ -4,6 +4,12 @@
 
 🇬🇧 English: [README.md](./README.md)
 
+## [Скачать Dictate](https://github.com/CRaFT4ik/dictate/releases/latest)
+
+[Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)
+
+Автоматические релизы хранятся девять месяцев. При переходе со старого отладочного APK на релизный потребуется одна переустановка.
+
 ---
 
 ## ✨ Возможности

@@ -4,6 +4,12 @@ Offline speech-to-text by hotkey: hold a key (or mouse button), speak, release �
 
 🇷🇺 Russian: [README.ru.md](./README.ru.md)
 
+## [Download Dictate](https://github.com/CRaFT4ik/dictate/releases/latest)
+
+[Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)
+
+Automatic releases are kept for nine months. Switching from an old debug APK to the release APK requires a one-time reinstall.
+
 ---
 
 ## ✨ Features

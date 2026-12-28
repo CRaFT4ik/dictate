@@ -28,7 +28,7 @@ android {
         minSdk = 26
         if (!splitApks) ndk.abiFilters += supportedAbis
         targetSdk = 35
-        versionCode = 4
+        versionCode = providers.gradleProperty("dictateVersionCode").orNull?.toInt() ?: 4
         versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

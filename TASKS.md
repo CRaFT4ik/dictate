@@ -43,7 +43,8 @@
 - [x] SOCKS5 в конце настроек, автозапуск на настольных платформах, ссылка Eldar Tim. © 2026-now на eldar.tv в цвет текста с подчёркиванием при наведении.
 - [x] Отделить изменения desktop и macOS от Android. Коммит 4550e1c. Проверки Python прошли, один тест пропущен.
 - [x] Отправить 4550e1c в origin/main. GitHub принял коммит.
-- [ ] Проверить нативные сборки Windows и macOS в CI после push. Проверить отсутствие регрессий на Windows.
+- [x] Сборки Windows, macOS и Linux в CI после push прошли успешно.
+- [ ] Проверить горячие клавиши и вставку на реальной Windows.
 - [ ] Отдельно собрать и проверить Linux-дистрибутив после macOS, не смешивая изменения платформ.
 
 ## Справка
@@ -51,3 +52,9 @@
 - [Сканирование APK через Play Защиту](https://support.google.com/googleplay/answer/2812853?hl=ru) и [доступ к ограниченным настройкам](https://support.google.com/android/answer/12623953?hl=ru).
 - [Требования Android 15 к Restricted Settings](https://source.android.com/docs/compatibility/15/android-15-cdd) и [разрешение на показ поверх окон с Android 11](https://developer.android.com/about/versions/11/privacy/permissions).
 - [Predictive back в Navigation Compose](https://developer.android.com/develop/ui/compose/system/predictive-back-setup) и [поддержка в Decompose](https://arkivanov.github.io/Decompose/extensions/compose/).
+
+## GitHub Releases
+
+- [x] Отдельный постоянный ключ Android в GitHub Actions Secrets и зашифрованная локальная резервная копия вне Git.
+- [x] Публиковать комплект сборок Windows, macOS, Linux, Android и SHA-256 после успешной сборки main. Добавить прямые ссылки в оба README.
+- [x] Хранить автоматические релизы девять календарных месяцев. Проверять срок ежедневно и при push в main. Не затрагивать ручные релизы и теги.

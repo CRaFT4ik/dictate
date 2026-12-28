@@ -1,5 +1,9 @@
-name: Desktop
-on: [push, pull_request]
+name: Build and release
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,10 +17,13 @@ jobs:
           - os: ubuntu-latest
             target: linux
             launcher: Start-Dictate.sh
+            file: dist/Dictate-linux.tar.gz
           - os: macos-latest
             target: macos
+            file: dist/Dictate-macos.zip
           - os: windows-latest
             target: windows
+            file: platforms/windows/dist/Dictate.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,9 +59,104 @@ jobs:
           "$app/Contents/MacOS/Dictate" --smoke-test
           "$app/Contents/MacOS/Dictate" --smoke-test
           codesign --verify --strict "$app"
-      - if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: Dictate-macOS-${{ runner.arch }}
-          path: dist/Dictate-macos.zip
+          name: client-${{ matrix.target }}
+          path: ${{ matrix.file }}
           if-no-files-found: error
+          compression-level: 0
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK 35 if missing
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -d "$ANDROID_HOME/platforms/android-35" ]]; then
+            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          fi
+      - name: Test and build optimized APKs
+        working-directory: android
+        run: |
+          ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+            -PsplitApks=true -PdictateVersionCode="$((1000 + GITHUB_RUN_NUMBER))" --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-r8-mapping
+          path: android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+      - name: Sign and verify APKs
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/dictate.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$key"
+          unset STORE
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          mkdir signed
+          for abi in universal arm64-v8a; do
+            file=signed/Dictate-android.apk
+            if [[ "$abi" == arm64-v8a ]]; then file=signed/Dictate-android-arm64-v8a.apk; fi
+            "$signer" sign --ks "$key" --ks-key-alias dictate --ks-pass env:STORE_PASSWORD \
+              --out "$file" "android/app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
+            "$signer" verify --print-certs "$file" > "$RUNNER_TEMP/certificate"
+            grep -F 'certificate SHA-256 digest: 560302564427a3734f19c209c42f1af9cfab1604fdf8a4b68c7fa22e9ac095f6' "$RUNNER_TEMP/certificate"
+          done
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: client-android
+          path: signed/*.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [package, android]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: publish-dictate
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: client-*
+          merge-multiple: true
+          path: downloads
+      - name: Publish all clients together
+        working-directory: downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mv Dictate.zip Dictate-windows.zip
+          files=(Dictate-windows.zip Dictate-macos.zip Dictate-linux.tar.gz Dictate-android.apk Dictate-android-arm64-v8a.apk)
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          tag="dictate-build-$GITHUB_RUN_ID"
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Dictate · Build $GITHUB_RUN_NUMBER" \
+              --notes "Windows x64 · macOS Apple Silicon · Linux x64 · Android 8+ (universal or arm64-v8a).
+
+          Android uses a dedicated release key. Switching from an earlier local debug APK requires a one-time reinstall. Models download separately.
+
+          [Source](https://github.com/$GH_REPO/commit/$GITHUB_SHA) · [Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
+          fi
+          if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release upload "$tag" "${files[@]}" SHA256SUMS.txt --clobber
+            latest=false
+            if [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then latest=true; fi
+            gh release edit "$tag" --draft=false --latest="$latest"
+          fi
