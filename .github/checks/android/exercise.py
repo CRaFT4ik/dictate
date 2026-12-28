@@ -61,7 +61,7 @@ def wait(predicate, why, timeout=25):
 
 def open_app():
     sh("am start -W -n " + PACKAGE + "/.MainActivity")
-    d(text="Floating button").must_wait()
+    d(text="Floating button").must_wait(timeout=25)
     time.sleep(.8)
 
 
@@ -233,7 +233,16 @@ try:
     shot("home")
     d(text="Floating button").click()
     wait(lambda: d.app_current()["package"] == "com.android.settings", "overlay settings")
+    d(text="Dictate").must_wait(timeout=20)
+    time.sleep(.6)
     shot("overlay-permission")
+    d(text="Dictate").click()
+    switch = d(className="android.widget.Switch")
+    switch.must_wait()
+    assert switch.info["enabled"] and not switch.info["checked"]
+    shot("overlay-switch")
+    d.press("back")
+    d(text="Dictate").must_wait()
     d.press("back")
     open_app()
     d(text="Automatic paste").click()
