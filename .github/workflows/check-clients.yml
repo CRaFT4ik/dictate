@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/checks/**', '.github/workflows/check-clients.yml']
+    paths: ['.github/checks/*.*', '.github/workflows/check-clients.yml']
 
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth xdotool libwebkit2gtk-4.1-0 libportaudio2 python3-venv
+          sudo apt-get install -y xvfb xauth xdotool pulseaudio libwebkit2gtk-4.1-0 libportaudio2 python3-venv
       - name: Launch the released client in X11
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,6 +28,7 @@ jobs:
           tar xzf Dictate-linux.tar.gz
           ldd Dictate/dictate-ui | tee deps.txt
           if grep -q 'not found' deps.txt; then exit 1; fi
+          pulseaudio --start --exit-idle-time=-1
           xvfb-run -a bash .github/checks/linux.sh
 
   windows:

@@ -12,4 +12,4 @@ window=$(timeout 45 xdotool search --sync --onlyvisible --name '^Dictate$' | hea
 sleep 4
 kill -0 "$pid"
 xdotool getwindowgeometry "$window"
-pgrep -af '^.*/WebKitWebProcess '
+pgrep -af "^.*/WebKitWebProcess " | head -5
