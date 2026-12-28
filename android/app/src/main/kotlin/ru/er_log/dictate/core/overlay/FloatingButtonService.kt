@@ -38,6 +38,7 @@ import org.koin.android.ext.android.inject
 import ru.er_log.dictate.MainActivity
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.diagnostics.Journal
+import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.core.prefs.OverlayPositionStore
 import ru.er_log.dictate.core.transcribe.DictationSession
 import ru.er_log.dictate.core.transcribe.Source
@@ -91,16 +92,17 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                             OverlayButton(session, style, ::move, ::savePosition)
                         }
                     }
+                    view.visibility = View.INVISIBLE
                     manager.addView(view, params)
                     button = view
                     running.value = true
                     Journal.event("Overlay attached")
-                    // The settings preview replaces the idle overlay so that it
-                    // cannot intercept touches intended for a slider or checkbox.
-                    combine(settingsVisible, session.capture) { visible, capture ->
-                        visible && capture?.source != Source.Overlay
-                    }.distinctUntilChanged().collect { hide ->
-                        view.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+                    PasteAccessibilityService.target.collect { field ->
+                        val recording = session.capture.value
+                        if (recording?.source == Source.Overlay && recording.target !== field) {
+                            session.finish(Source.Overlay, discard = true)
+                        }
+                        view.visibility = if (field == null) View.INVISIBLE else View.VISIBLE
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -185,17 +187,12 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
-        private val settingsVisible = MutableStateFlow(false)
-
-        internal fun setSettingsVisible(visible: Boolean) {
-            settingsVisible.value = visible
-        }
-
         private val running = MutableStateFlow(false)
         val isRunning = running.asStateFlow()
 
         fun allowed(context: Context) = Settings.canDrawOverlays(context) &&
-            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            PasteAccessibilityService.holder.get() != null
 
         fun toggle(context: Context, enable: Boolean) {
             val intent = Intent(context, FloatingButtonService::class.java)

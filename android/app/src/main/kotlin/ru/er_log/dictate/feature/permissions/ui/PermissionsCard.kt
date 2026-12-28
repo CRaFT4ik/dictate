@@ -31,13 +31,19 @@ fun PermissionsCard(uiState: PermissionsUiState, enabled: Boolean, tapToToggle: 
     Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column {
-            Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { onToggle() }.padding(16.dp),
+            val overlayGranted = uiState.statuses[Permission.Overlay] == PermissionStatus.GRANTED
+            val needsAccess = uiState.statuses[Permission.Accessibility] == PermissionStatus.DENIED
+            Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) {
+                if (!enabled && overlayGranted && needsAccess) help = Permission.Accessibility
+                else onToggle()
+            }.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.overlay_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(when {
-                        uiState.statuses[Permission.Overlay] != PermissionStatus.GRANTED ->
+                        !overlayGranted ->
                             if (Build.VERSION.SDK_INT >= 30) R.string.overlay_picker else R.string.overlay_access
+                        needsAccess -> R.string.overlay_access_required
                         tapToToggle -> R.string.overlay_tap_hint
                         else -> R.string.overlay_hint
                     }), color = colors.onSurfaceVariant,

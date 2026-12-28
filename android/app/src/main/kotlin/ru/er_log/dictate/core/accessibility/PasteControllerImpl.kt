@@ -5,11 +5,11 @@ import android.view.accessibility.AccessibilityNodeInfo as Node
 
 /** Replace only the selected range. Leave the clipboard alone on a successful insertion. */
 internal class PasteControllerImpl : PasteController {
-    override suspend fun paste(text: String): PasteResult {
+    override suspend fun paste(text: String, target: InputTarget): PasteResult {
         val service = PasteAccessibilityService.holder.get() ?: return PasteResult.NotAvailable
         return try {
-            val node = service.rootInActiveWindow?.findFocus(Node.FOCUS_INPUT) ?: return PasteResult.NoFocus
-            if (!node.isEditable || node.isPassword || !node.isEnabled) return PasteResult.NoFocus
+            val node = service.focusedInput() ?: return PasteResult.NoFocus
+            if (PasteAccessibilityService.target.value !== target || !target.matches(node)) return PasteResult.NoFocus
             val old = node.text?.toString().orEmpty()
             val edit = insertAtSelection(old, node.textSelectionStart, node.textSelectionEnd, text,
                 node.isShowingHintText) ?: return PasteResult.NoFocus

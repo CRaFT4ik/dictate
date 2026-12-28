@@ -11,6 +11,8 @@ import android.widget.Toast
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import ru.er_log.dictate.R
+import ru.er_log.dictate.core.accessibility.InputTarget
+import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.core.accessibility.PasteController
 import ru.er_log.dictate.core.accessibility.PasteResult
 import ru.er_log.dictate.core.audio.WavRecorder
@@ -19,7 +21,12 @@ import ru.er_log.dictate.core.prefs.SettingsStore
 import ru.er_log.dictate.feature.stats.data.RecognitionLogger
 
 internal enum class Source { Studio, Overlay }
-internal data class Capture(val source: Source, val started: Long, val processing: Boolean = false)
+internal data class Capture(
+    val source: Source,
+    val started: Long,
+    val processing: Boolean = false,
+    val target: InputTarget? = null,
+)
 internal data class Phrase(val text: String, val timestamp: Long)
 
 /** The activity and overlay share one microphone. Only its owner may finish a recording. */
@@ -46,7 +53,8 @@ internal class DictationSession(
     fun start(source: Source) {
         if (state.value != null) return
         if (models.library.value.active == null) return notify(R.string.model_required)
-        val current = Capture(source, SystemClock.elapsedRealtime())
+        val target = if (source == Source.Overlay) PasteAccessibilityService.target.value ?: return else null
+        val current = Capture(source, SystemClock.elapsedRealtime(), target = target)
         try {
             recorder.start {
                 scope.launch { if (state.value === current) finish(source) }
@@ -83,7 +91,7 @@ internal class DictationSession(
                     is TranscribeResult.Success -> {
                         Journal.event("Recognition succeeded")
                         recent.value = (listOf(Phrase(result.text, System.currentTimeMillis())) + recent.value).take(30)
-                        if (source == Source.Overlay) deliver(result.text)
+                        current.target?.let { deliver(result.text, it) }
                         try {
                             stats.log(result.words, result.durationSec)
                         } catch (e: Exception) {
@@ -105,8 +113,8 @@ internal class DictationSession(
         }
     }
 
-    private suspend fun deliver(text: String) {
-        val result = withContext(Dispatchers.IO) { paste.paste(text + " ") }
+    private suspend fun deliver(text: String, target: InputTarget) {
+        val result = withContext(Dispatchers.IO) { paste.paste(text + " ", target) }
         if (result != PasteResult.Success || settings.clipboardOnPaste.first()) {
             context.getSystemService(ClipboardManager::class.java)
                 ?.setPrimaryClip(ClipData.newPlainText("Dictate", text))

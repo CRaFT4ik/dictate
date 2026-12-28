@@ -22,7 +22,7 @@
     <string name="model_progress">%1$d%% · %2$s из %3$s</string>
     <string name="accessibility_help_title">Как включить спец. возможности Dictate</string>
     <string name="accessibility_help_open_settings">Открыть настройки</string>
-    <string name="accessibility_service_description">Dictate использует специальные возможности для вставки текста в активное поле.</string>
+    <string name="accessibility_service_description">Dictate использует специальные возможности, чтобы находить активное поле ввода, показывать плавающую кнопку и вставлять текст.</string>
     <string name="floating_notification_channel">Плавающая кнопка</string>
     <string name="settings_title">Настройки</string>
     <string name="settings_clipboard_on_paste">Копировать текст в буфер обмена</string>
@@ -33,8 +33,8 @@
     <string name="home_stats_month">Месяц</string>
     <string name="home_stats_year">Год</string>
     <string name="mic_failed">Микрофон недоступен. Проверьте разрешение или закройте другие приложения записи.</string>
-    <string name="overlay_failed">Откройте Dictate и разрешите доступ к микрофону и показ поверх окон.</string>
-    <string name="overlay_hint">Удерживайте для записи, перетащите для перемещения</string>
+    <string name="overlay_failed">Откройте Dictate и проверьте доступ к микрофону, показ поверх окон и специальные возможности.</string>
+    <string name="overlay_hint">В поле ввода удерживайте для записи. Перетащите для перемещения.</string>
     <string name="share_log">Поделиться журналом</string>
     <string name="share_failed">Не удалось отправить журнал</string>
     <string name="session_failed">Не удалось завершить диктовку. Проверьте недавние фразы.</string>
@@ -49,7 +49,7 @@
     <string name="overlay_title">Плавающая кнопка</string>
     <string name="overlay_access">Разрешите показ поверх окон</string>
     <string name="auto_paste">Автовставка</string>
-    <string name="auto_paste_hint">Пока текст попадает в буфер обмена. Разрешите доступ в разделе «Специальные возможности», чтобы вставлять фразы по месту курсора.</string>
+    <string name="auto_paste_hint">Для плавающей кнопки и вставки по месту курсора нужны специальные возможности. Без них текст можно скопировать в Dictate.</string>
     <string name="history">Недавние фразы</string>
     <string name="history_hint">Здесь появятся ваши диктовки. Они хранятся в памяти до завершения приложения.</string>
     <string name="clear_history">Очистить недавние фразы?</string>
@@ -64,16 +64,17 @@
     <string name="toast_recognition_error">Не удалось запустить локальное распознавание</string>
     <string name="overlay_blocked">Не получается включить?</string>
     <string name="overlay_instructions">Найдите Dictate в списке и разрешите показ поверх других приложений. Это нужно для перемещения микрофона поверх окон.</string>
-    <string name="access_instructions">Выберите Dictate среди установленных служб. Для вставки приложение сможет читать и изменять активное поле ввода. Без этого доступа можно использовать буфер обмена.</string>
+    <string name="access_instructions">Выберите Dictate среди установленных служб. Приложение сможет определять активное поле ввода, показывать плавающую кнопку, читать и изменять это поле для вставки текста. Без этого доступа можно диктовать в приложении.</string>
     <string name="restricted_title">Настройка заблокирована</string>
     <string name="restricted_info">Если Android сообщает об ограничении, откройте «О приложении» → ⋮ → «Разрешить доступ к настройкам». Подтверждайте только если доверяете APK. Затем вернитесь к разрешению. Если пункта нет, возможны ограничения устройства или администратора.</string>
     <string name="app_info">О приложении</string>
     <string name="open_manually">Откройте настройки Android вручную</string>
     <string name="overlay_picker">Выберите Dictate в списке приложений</string>
     <string name="overlay_toggle">Запись по нажатию</string>
-    <string name="overlay_tap_hint">Нажмите для записи, ещё раз — для остановки. Перетащите для перемещения.</string>
+    <string name="overlay_tap_hint">В поле ввода нажмите для записи, ещё раз — для остановки. Перетащите для перемещения.</string>
     <string name="overlay_size">Размер</string>
     <string name="overlay_transparency">Прозрачность</string>
-    <string name="overlay_notification">Плавающий микрофон доступен</string>
+    <string name="overlay_notification">Кнопка появится при выборе поля ввода.</string>
     <string name="configure_access">Настроить вставку</string>
+    <string name="overlay_access_required">Для показа кнопки в активном поле ввода включите специальные возможности.</string>
 </resources>

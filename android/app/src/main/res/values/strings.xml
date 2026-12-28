@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Dictate</string>
     <string name="copyright" translatable="false">Eldar Tim. © 2026-now</string>
-    <string name="accessibility_service_description">Dictate uses accessibility to paste transcribed text into the focused input field.</string>
+    <string name="accessibility_service_description">The floating button appears when you focus an editable field. Dictate uses Accessibility to detect input focus and insert text.</string>
     <string name="floating_notification_channel">Dictate overlay</string>
     <string name="toast_no_focus">Could not insert text. Copied to clipboard.</string>
     <string name="toast_no_speech">No speech detected</string>
@@ -39,8 +39,8 @@
     <string name="model_delete_error">Could not delete the model.</string>
     <string name="model_progress">%1$d%% · %2$s of %3$s</string>
     <string name="mic_failed">Microphone unavailable. Check access or close other recording apps.</string>
-    <string name="overlay_failed">Open Dictate and allow microphone and display over other apps.</string>
-    <string name="overlay_hint">Hold to dictate · Drag to move</string>
+    <string name="overlay_failed">Open Dictate and check microphone, display over other apps and Accessibility permissions.</string>
+    <string name="overlay_hint">In a text field, hold to record. Drag to move.</string>
     <string name="share_log">Share diagnostic log</string>
     <string name="share_failed">Could not share the log</string>
     <string name="session_failed">Could not finish dictation. Check recent phrases.</string>
@@ -55,7 +55,7 @@
     <string name="overlay_title">Floating button</string>
     <string name="overlay_access">Allow display over other apps</string>
     <string name="auto_paste">Automatic paste</string>
-    <string name="auto_paste_hint">Without Accessibility, dictated text goes to the clipboard. Enable access to insert it at the cursor.</string>
+    <string name="auto_paste_hint">Turn on Accessibility for the floating button and automatic paste. Without it, you can still record and copy text in Dictate.</string>
     <string name="history">Recent phrases</string>
     <string name="history_hint">Your dictations appear here until the app process closes.</string>
     <string name="clear_history">Clear recent phrases?</string>
@@ -67,16 +67,17 @@
     <string name="log_explain">Includes device details and errors. No audio or dictated text.</string>
     <string name="overlay_blocked">Can’t enable the switch?</string>
     <string name="overlay_instructions">Find Dictate in the list and allow display over other apps. This lets you move the microphone over other windows.</string>
-    <string name="access_instructions">Choose Dictate under downloaded apps. This lets Dictate read and edit the active text field to paste dictated phrases. Without this access, use the clipboard.</string>
+    <string name="access_instructions">Select Dictate under downloaded apps. This lets Dictate detect an active text field, show the floating button and read and edit that field to insert text. You can still dictate in the app without this access.</string>
     <string name="restricted_title">Restricted setting</string>
     <string name="restricted_info">If Android says this setting is restricted, open App info → ⋮ → Allow restricted settings. Only do this if you trust the APK. Then return to the permission. If the option is missing, your device or administrator may restrict it.</string>
     <string name="app_info">App info</string>
     <string name="open_manually">Open Android settings manually</string>
     <string name="overlay_picker">Choose Dictate in the list of apps</string>
     <string name="overlay_toggle">Tap to start and stop</string>
-    <string name="overlay_tap_hint">Tap once to record, again to stop. Drag to move.</string>
+    <string name="overlay_tap_hint">In a text field, tap to record and tap again to stop. Drag to move.</string>
     <string name="overlay_size">Size</string>
     <string name="overlay_transparency">Transparency</string>
-    <string name="overlay_notification">Floating microphone is available</string>
+    <string name="overlay_notification">The button appears in the active text field.</string>
     <string name="configure_access">Set up automatic paste</string>
+    <string name="overlay_access_required">Enable Accessibility to show the button in active text fields.</string>
 </resources>

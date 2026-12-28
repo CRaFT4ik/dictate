@@ -75,7 +75,7 @@ Press ⌘, to choose a model. Recognition runs on CPU. The yellow button hides t
 
 Dictate supports English, Russian and Tatar. On Android 13 or later, choose Settings → Apps → Dictate → Language. Earlier versions follow the device language. On desktop, select the interface language in Dictate settings. This choice is independent of the speech model.
 
-Tap the floating button to record and tap again to finish. Uncheck “Tap to start and stop” to use press-and-hold. Adjust size and transparency in the same card. Enable the Dictate accessibility service for automatic insertion. Without that permission, the result goes to the clipboard.
+Enable the Dictate accessibility service to detect the focused editor and insert text. The floating button appears only in editable, non-password fields. Leaving the field during recording cancels capture. Tap the floating button to record and tap again to finish. Uncheck “Tap to start and stop” to use press-and-hold. Adjust size and transparency in the same card. You can record and copy text in Dictate without Accessibility.
 
 Open **Speech models** on the home screen or in Settings. Download Russian (46 MB) or US English (41 MB) from [Vosk](https://alphacephei.com/vosk/models). The first installed model becomes active. You can switch languages or remove models here. Downloads run in the background with progress in the app and, if allowed, in a notification. Dictation then runs offline on the device.
 

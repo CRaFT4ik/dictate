@@ -22,7 +22,7 @@
     <string name="model_progress">%1$d%% · %2$s / %3$s</string>
     <string name="accessibility_help_title">Dictate өчен махсус мөмкинлекләрне ничек кабызырга</string>
     <string name="accessibility_help_open_settings">Көйләүләрне ачу</string>
-    <string name="accessibility_service_description">Dictate махсус мөмкинлекләрне текстны актив кырга өстәү өчен куллана.</string>
+    <string name="accessibility_service_description">Dictate махсус мөмкинлекләрне актив кертү кырын табу, йөзмә төймәне күрсәтү һәм текстны өстәү өчен куллана.</string>
     <string name="floating_notification_channel">Йөзмә төймә</string>
     <string name="settings_title">Көйләүләр</string>
     <string name="settings_clipboard_on_paste">Текстны алмашу буферына күчерү</string>
@@ -33,8 +33,8 @@
     <string name="home_stats_month">Ай</string>
     <string name="home_stats_year">Ел</string>
     <string name="mic_failed">Микрофон эшләми. Рөхсәтне тикшерегез яки тавыш яздыручы башка кушымталарны ябыгыз.</string>
-    <string name="overlay_failed">Dictate кушымтасын ачыгыз, микрофонга һәм башка тәрәзәләр өстеннән күрсәтүгә рөхсәт бирегез.</string>
-    <string name="overlay_hint">Яздыру өчен басып торыгыз, күчерү өчен сөйрәгез</string>
+    <string name="overlay_failed">Dictate кушымтасын ачыгыз һәм микрофонга, тәрәзәләр өстеннән күрсәтүгә һәм махсус мөмкинлекләргә рөхсәтне тикшерегез.</string>
+    <string name="overlay_hint">Кертү кырында яздыру өчен басып торыгыз. Күчерү өчен сөйрәгез.</string>
     <string name="share_log">Журналны бүлешү</string>
     <string name="share_failed">Журналны җибәреп булмады</string>
     <string name="session_failed">Әйтеп яздыруны тәмамлап булмады. Соңгы гыйбарәләрне тикшерегез.</string>
@@ -49,7 +49,7 @@
     <string name="overlay_title">Йөзмә төймә</string>
     <string name="overlay_access">Башка тәрәзәләр өстеннән күрсәтергә рөхсәт итегез</string>
     <string name="auto_paste">Автоматик өстәү</string>
-    <string name="auto_paste_hint">Хәзер текст алмашу буферына күчә. Аны курсор урынына өстәү өчен махсус мөмкинлекләрне кабызыгыз.</string>
+    <string name="auto_paste_hint">Йөзмә төймә һәм курсор урынына текст өстәү өчен махсус мөмкинлекләр кирәк. Аларсыз текстны Dictate эчендә күчереп алып була.</string>
     <string name="history">Соңгы гыйбарәләр</string>
     <string name="history_hint">Әйтеп яздырган гыйбарәләр монда күренәчәк. Алар кушымта ябылганчы хәтердә саклана.</string>
     <string name="clear_history">Соңгы гыйбарәләрне бетерергәме?</string>
@@ -64,16 +64,17 @@
     <string name="toast_recognition_error">Җайланмада сөйләм тануны башлап булмады</string>
     <string name="overlay_blocked">Кабызып булмыймы?</string>
     <string name="overlay_instructions">Исемлектән Dictate кушымтасын табыгыз һәм башка кушымталар өстеннән күрсәтергә рөхсәт итегез. Бу микрофонны тәрәзәләр өстеннән күчерергә мөмкинлек бирә.</string>
-    <string name="access_instructions">Урнаштырылган хезмәтләр арасыннан Dictate сайлагыз. Текстны өстәү өчен кушымта актив кырны укый һәм үзгәртә алачак. Рөхсәтсез дә алмашу буферын кулланып була.</string>
+    <string name="access_instructions">Урнаштырылган хезмәтләр арасыннан Dictate сайлагыз. Кушымта актив кертү кырын таба, йөзмә төймәне күрсәтә, текстны өстәү өчен кырны укый һәм үзгәртә алачак. Рөхсәтсез дә кушымтада әйтеп яздырып була.</string>
     <string name="restricted_title">Көйләү чикләнгән</string>
     <string name="restricted_info">Android чикләү турында хәбәр итсә, «Кушымта турында» → ⋮ → «Чикләнгән көйләүләргә рөхсәт бирү» пунктын ачыгыз. APK файлына ышансагыз гына раслагыз. Аннары рөхсәткә кире кайтыгыз. Бу пункт булмаса, җайланма яки администратор чикләү куйган булырга мөмкин.</string>
     <string name="app_info">Кушымта турында</string>
     <string name="open_manually">Android көйләүләрен кулдан ачыгыз</string>
     <string name="overlay_picker">Кушымталар исемлегеннән Dictate сайлагыз</string>
     <string name="overlay_toggle">Басып яздыру</string>
-    <string name="overlay_tap_hint">Яздыра башлау өчен бер басыгыз, туктату өчен кабат басыгыз. Күчерү өчен сөйрәгез.</string>
+    <string name="overlay_tap_hint">Кертү кырында яздыру өчен бер басыгыз, туктату өчен кабат басыгыз. Күчерү өчен сөйрәгез.</string>
     <string name="overlay_size">Зурлык</string>
     <string name="overlay_transparency">Үтә күренмәлелек</string>
-    <string name="overlay_notification">Йөзмә микрофон әзер</string>
+    <string name="overlay_notification">Кертү кырын сайлагач, төймә күренәчәк.</string>
     <string name="configure_access">Өстәүне көйләү</string>
+    <string name="overlay_access_required">Актив кертү кырында төймә күренсен өчен махсус мөмкинлекләрне кабызыгыз.</string>
 </resources>
