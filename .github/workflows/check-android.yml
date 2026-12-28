@@ -71,7 +71,10 @@ jobs:
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$RUNNER_TEMP/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
-          curl -fsSL --retry 3 https://raw.githubusercontent.com/alphacep/vosk-api/master/python/example/test.wav -o speech.wav
+          sample=62eff59f481bed86f32c16f0b5748902fee6a8f6
+          curl -fsSL --retry 2 "https://raw.githubusercontent.com/alphacep/vosk-api/$sample/python/example/test.wav" -o speech.wav ||
+            curl -fsSL --retry 3 "https://cdn.jsdelivr.net/gh/alphacep/vosk-api@$sample/python/example/test.wav" -o speech.wav
+          echo "dcfea5712c43a43ba7ae8083afb39d36993e5a69c46e88b68aaa72b65cb615bb  speech.wav" | sha256sum -c
           for attempt in {1..100}; do
             kill -0 "$emulator_pid" 2>/dev/null || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
             if timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
