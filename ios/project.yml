@@ -37,6 +37,15 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio]
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: dictate
             UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeAudio

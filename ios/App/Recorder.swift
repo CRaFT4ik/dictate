@@ -26,7 +26,7 @@ final class Recorder {
             guard UIApplication.shared.applicationState != .background else { return false }
             session = UUID().uuidString
             do {
-                try audio.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetooth, .defaultToSpeaker])
+                try audio.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP, .defaultToSpeaker])
                 try audio.setActive(true)
                 try startEngine()
             } catch {

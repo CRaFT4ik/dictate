@@ -44,13 +44,18 @@ jobs:
           xcodebuild -project Dictate.xcodeproj -scheme Dictate -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/derived \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- build
+      - name: Package the simulator app
+        working-directory: ios/build
+        run: ditto -c -k --keepParent derived/Build/Products/Debug-iphonesimulator/Dictate.app Dictate-iOS-Simulator-arm64.zip
       - name: Launch and transcribe both samples on iPhone
         run: ios/scripts/simulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-simulator
-          path: ios/build/*.png
+          path: |
+            ios/build/Dictate-iOS-Simulator-arm64.zip
+            ios/build/*.png
       - name: Compile unsigned iPhone release
         working-directory: ios
         run: |
