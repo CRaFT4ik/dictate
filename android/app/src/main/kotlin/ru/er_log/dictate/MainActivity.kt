@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import ru.er_log.dictate.core.models.MODEL_SCREEN
 import ru.er_log.dictate.feature.models.ModelsScreen
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,6 +42,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         enableOverlay = savedInstanceState == null && intent.action == OverlayTileService.OPEN_OVERLAY
         showModels = savedInstanceState == null && intent.action == MODEL_SCREEN
         setContent {
