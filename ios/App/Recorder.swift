@@ -21,6 +21,7 @@ final class Recorder {
     func begin(_ client: MobileClient) -> Bool {
         self.client = client
         guard !converting else { return false }
+        if result != nil { finishBackgroundTask() }
         if !engine.isRunning {
             guard UIApplication.shared.applicationState != .background else { return false }
             session = UUID().uuidString
@@ -31,6 +32,7 @@ final class Recorder {
             } catch {
                 Journal.write("Audio start failed: \(error)")
                 shutdown()
+                try? audio.setActive(false, options: .notifyOthersOnDeactivation)
                 return false
             }
         }
@@ -110,7 +112,12 @@ final class Recorder {
         }
         self.request = nil
         if result == nil { shutdown() }
-        if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+    }
+
+    private func finishBackgroundTask() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 
     private func publish(_ state: String) {
@@ -122,6 +129,7 @@ final class Recorder {
         if let result {
             if Session.store?.string(forKey: "received") == result.request || Date().timeIntervalSince(result.time) > 10 {
                 self.result = nil
+                finishBackgroundTask()
                 Session.store?.removeObject(forKey: "snapshot")
                 if standbyUntil == nil { shutdown() } else { publish("standby") }
             }
@@ -156,8 +164,10 @@ final class Recorder {
 
     private func closeEngine() {
         generation = UUID()
+        guard installed else { return }
         engine.stop()
-        if installed { engine.inputNode.removeTap(onBus: 0); installed = false }
+        engine.inputNode.removeTap(onBus: 0)
+        installed = false
         try? audio.setActive(false, options: .notifyOthersOnDeactivation)
     }
 
@@ -166,6 +176,7 @@ final class Recorder {
         armed = false
         standbyUntil = nil
         result = nil
+        finishBackgroundTask()
         timer?.invalidate()
         timer = nil
         Session.store?.removeObject(forKey: "snapshot")

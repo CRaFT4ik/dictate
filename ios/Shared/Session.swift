@@ -4,10 +4,10 @@ import Foundation
 // No audio, keyboard context, or phrase history goes into the App Group.
 struct Session {
     static let group = "group." + (Bundle.main.object(forInfoDictionaryKey: "DictateID") as! String)
-    static var store: UserDefaults? {
+    static let store: UserDefaults? = {
         guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil else { return nil }
         return UserDefaults(suiteName: group)
-    }
+    }()
 
     struct Command: Codable {
         let session: String

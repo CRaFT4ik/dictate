@@ -20,12 +20,23 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         window.rootViewController = AppleKt.screen(client: client)
         self.window = window
         window.makeKeyAndVisible()
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorCheck.enabled { SimulatorCheck.run(client) }
+        #endif
         NotificationCenter.default.addObserver(self, selector: #selector(interrupt),
             name: AVAudioSession.interruptionNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(interrupt),
             name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged),
+            name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
         return true
     }
+
+    @objc private func keyboardChanged() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refresh() }
+    }
+
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) { client.trimMemory() }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         recorder.closeStandby()
@@ -61,9 +72,22 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         if AVAudioSession.sharedInstance().recordPermission == .denied { openSettings(); return }
         AVAudioSession.sharedInstance().requestRecordPermission { _ in DispatchQueue.main.async { self.refresh() } }
     }
-    func beginAudio() -> Bool { recorder.begin(client) }
-    func endAudio() { recorder.end() }
+    func beginAudio() -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorCheck.enabled { return true }
+        #endif
+        return recorder.begin(client)
+    }
+    func endAudio() {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorCheck.enabled { return }
+        #endif
+        recorder.end()
+    }
     func complete(text: String) {
+        #if DEBUG && targetEnvironment(simulator)
+        if SimulatorCheck.enabled { SimulatorCheck.finish(text); return }
+        #endif
         if !text.isEmpty && preference(key: "settings_clipboard_on_paste") == "true" { copyText(text: text) }
         recorder.finish(text)
     }

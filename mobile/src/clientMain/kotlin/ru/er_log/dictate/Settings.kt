@@ -31,6 +31,11 @@ internal fun Permission(c: MobileClient, keyboard: Boolean) {
             Title(c.t(if (keyboard) "keyboard" else "allow_mic"))
         }
         Hint(c.t(if (keyboard) "keyboard_help" else "setup_mic"))
+        if (keyboard) {
+            var sample by remember { mutableStateOf("") }
+            OutlinedTextField(sample, { sample = it.take(128) }, Modifier.fillMaxWidth(),
+                label = { Text(c.t("try_keyboard")) }, singleLine = true)
+        }
         Button(if (keyboard) c.platform::openSettings else c.platform::requestMicrophone) {
             Text(c.t(if (keyboard) "accessibility_help_open_settings" else "allow_mic"))
         }

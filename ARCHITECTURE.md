@@ -8,6 +8,15 @@
 | `python client.py` | Запись и вставка на ПК. Клиент подключается к локальному HTTP-серверу или запускает его |
 | `python server.py` | Сервер читает модель из `voice_key.json`. Для первой настройки запустите `dictate.py` |
 | `android/` | Приложение на Kotlin с автономным распознаванием русской и английской речи через sherpa-onnx |
+| `ios/` | Приложение iOS и расширение клавиатуры. [Сборка и настройка](docs/ios.md) |
+
+## Мобильный код
+
+- `mobile/src/commonMain` содержит общие навигацию Compose, тему, студию, волну, каталог моделей и алгоритмы распознавания. Android компилирует этот каталог как исходники основного приложения, сохраняя свой Gradle, Kotlin, Compose BOM, JNI и правила R8. Проверяйте изменения в обоих графах зависимостей.
+- `mobile/src/clientMain` компилируется в составе commonMain сборки KMP для iOS и JVM. Здесь экраны и управление сеансом зависят от интерфейса MobilePlatform. Android сохраняет собственные экраны настройки разрешений, WorkManager, Room и службы ввода.
+- `mobile/src/iosMain` связывает статический DictateKit с ComposeUIViewController и C API sherpa-onnx. Kotlin обрабатывает один поток аудио на сеанс. Интерфейс обновляется на главном потоке, инференс выполняется в фоновом диспетчере.
+- `ios/App` реализует MobilePlatform через UIKit, AVAudioEngine, фоновый URLSession и системные API. `ios/Keyboard` использует UIInputViewController. Расширение не загружает модели и Compose. `ios/Shared` содержит протокол обмена внутри App Group.
+- Версии библиотек и цели KMP находятся в `mobile/build.gradle.kts`, спецификация Xcode в `ios/project.yml`. В проект Xcode попадают общие строки из ресурсов Android и подписи iOS из `ios/scripts/resources.py`.
 
 ## Карта кода
 

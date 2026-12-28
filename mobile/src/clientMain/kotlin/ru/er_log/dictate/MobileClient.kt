@@ -3,6 +3,8 @@ package ru.er_log.dictate
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import ru.er_log.dictate.core.models.*
 import kotlin.math.sqrt
@@ -73,6 +75,26 @@ class MobileClient internal constructor(
     internal var elapsed by mutableStateOf(0)
     private var input: Channel<FloatArray>? = null
     private var recognition: Job? = null
+    private val engineLock = Mutex()
+    private var cached: Pair<SpeechModel, SpeechEngine>? = null
+
+    // A standby session can contain several recordings. Keep at most one
+    // decoder resident and never destroy it during an in-flight native call.
+    private fun releaseEngine() {
+        cached?.second?.close()
+        cached = null
+    }
+
+    fun trimMemory() {
+        scope.launch(worker) { engineLock.withLock { releaseEngine() } }
+    }
+
+    private fun engine(model: SpeechModel, path: String): SpeechEngine {
+        cached?.let { if (it.first == model) return it.second }
+        releaseEngine()
+        return load(model, path).also { cached = model to it }
+    }
+
     private var sampleCount = 0L
     val recording get() = stage == Stage.Recording
     internal fun t(key: String) = platform.localized(key)
@@ -107,7 +129,10 @@ class MobileClient internal constructor(
 
     internal fun remove(model: SpeechModel) {
         if (stage != Stage.Idle) return
-        if (platform.removeModel(model.id)) installations.remove(model)
+        if (platform.removeModel(model.id)) {
+            installations.remove(model)
+            trimMemory()
+        }
         else notice = t("model_delete_error")
     }
 
@@ -132,11 +157,16 @@ class MobileClient internal constructor(
             var finalText = ""
             try {
                 val text = withContext(worker) {
-                    load(model, path).use { engine ->
-                        engine.recognize(channel) { partial ->
-                            scope.launch {
-                                if (input === channel) preview = partial
+                    engineLock.withLock {
+                        try {
+                            engine(model, path).recognize(channel) { partial ->
+                                scope.launch {
+                                    if (input === channel) preview = partial
+                                }
                             }
+                        } catch (error: Exception) {
+                            releaseEngine()
+                            throw error
                         }
                     }
                 }

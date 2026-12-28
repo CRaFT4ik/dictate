@@ -1,5 +1,7 @@
 # Running and building Dictate
 
+[iOS build, keyboard and signing guide (Russian)](ios.md)
+
 [Dictate](../README.md)
 
 Automatic releases are kept for nine months. Switching from an old debug APK to the release APK requires a one-time reinstall.

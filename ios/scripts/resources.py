@@ -7,6 +7,7 @@ ios = Path(__file__).resolve().parents[1]
 res = ios.parent / "android/app/src/main/res"
 extra = {
     "keyboard": ("Dictate keyboard", "Клавиатура Dictate", "Dictate клавиатурасы"),
+    "try_keyboard": ("Try the keyboard here", "Проверьте клавиатуру здесь", "Клавиатураны монда сынагыз"),
     "keyboard_help": (
         "In Settings → General → Keyboard → Keyboards, add Dictate and allow full access. Switch to it with the globe key. Access lets Dictate send the result to your keyboard on this device.",
         "В Настройках → Основные → Клавиатура → Клавиатуры добавьте Dictate и разрешите полный доступ. Переключитесь на неё кнопкой с глобусом. Доступ нужен для передачи результата на клавиатуру внутри устройства.",

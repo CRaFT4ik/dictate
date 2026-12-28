@@ -88,6 +88,7 @@ final class Keyboard: UIInputViewController {
         if let result = snapshot, result.state == "result", let p = pending, result.request == p.request {
             pending = nil
             Session.store?.set(p.request, forKey: "received")
+            Session.store?.removeObject(forKey: "snapshot")
             let proxy = textDocumentProxy
             if let text = result.text, proxy.documentIdentifier == p.document,
                proxy.documentContextBeforeInput == p.before, proxy.documentContextAfterInput == p.after {
