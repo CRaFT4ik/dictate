@@ -1,9 +1,15 @@
 name: Android release checks
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['.github/checks/android/**', '.github/workflows/check-android.yml']
+    inputs:
+      release_tag:
+        description: Published Dictate build tag (defaults to the latest release)
+        type: string
+        required: false
+      record_speech:
+        description: Record video during speech tests (adds rendering overhead)
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -25,8 +31,13 @@ jobs:
       - name: Fetch and verify the published APK
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh release download -p Dictate-android.apk -p SHA256SUMS.txt
+          tag="$RELEASE_TAG"
+          if [[ -z "$tag" ]]; then tag=$(gh release view --json tagName --jq .tagName); fi
+          [[ "$tag" =~ ^dictate-build-[0-9]+$ ]]
+          echo "Checking release $tag"
+          gh release download "$tag" -p Dictate-android.apk -p SHA256SUMS.txt
           grep ' Dictate-android.apk$' SHA256SUMS.txt | sha256sum -c
       - name: Start an isolated Android 14 emulator
         run: |
@@ -94,6 +105,7 @@ jobs:
       - name: Exercise model management, audio, gestures, paste and diagnostics
         env:
           PYTHONPATH: .
+          RECORD_SPEECH: ${{ inputs.record_speech }}
         run: python -u .github/checks/android/exercise.py
       - name: Stop and remove the test device
         if: always()

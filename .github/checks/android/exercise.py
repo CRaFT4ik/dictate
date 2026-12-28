@@ -1,5 +1,5 @@
 """Black-box checks against the published universal APK on a disposable Android 14 emulator."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import io
 import os
 from PIL import Image
@@ -460,7 +460,7 @@ try:
     time.sleep(.8)
     models()
     try:
-        with motion("speech"):
+        with motion("speech") if os.getenv("RECORD_SPEECH") == "true" else nullcontext():
             speech()
         overlay()
     except Exception:
