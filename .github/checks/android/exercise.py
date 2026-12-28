@@ -237,6 +237,7 @@ def overlay():
         sh("settings put secure accessibility_enabled 1")
         time.sleep(2)
 
+    sh("settings put secure show_ime_with_hard_keyboard 1")
     connect_service()
     sh("input keyevent HOME")
     sh("am start -W -n " + PACKAGE + "/.MainActivity")
@@ -259,7 +260,16 @@ def overlay():
         sh("input keyevent KEYCODE_" + key)
         time.sleep(1)
 
+    def overlay_notification():
+        return f"|{PACKAGE}|1001|" in sh("cmd notification list")
+
+    focus("F2")
     assert len(mic_pixels("editor")) > 200, "missing microphone over editor"
+    assert not overlay_notification(), "idle microphone notification"
+    focus("BACK")
+    assert not mic_pixels("keyboard-closed"), "overlay with dismissed keyboard"
+    focus("F2")
+    assert len(mic_pixels("keyboard-reopened")) > 200, "missing overlay after reopening keyboard"
     focus("F1")
     assert not mic_pixels("no-focus"), "overlay over a non-editable control"
     focus("F3")
@@ -308,6 +318,7 @@ def overlay():
     # Keep UiAutomation disconnected until offline decoding and paste finish.
     wait(lambda: len(mic_pixels("after-stop")) > 200, "external decoding", 40)
     time.sleep(.7)
+    assert not overlay_notification(), "microphone notification after stop"
     d.start_uiautomator()
     editor = d(className="android.widget.EditText")
     wait(lambda: "zero" in editor.get_text(), "external insertion", 10)
@@ -344,6 +355,7 @@ def overlay():
     toggle.click()
     wait(overlay_checked, "floating button switch")
     time.sleep(.6)
+    d(text="Only with the keyboard open").click()
     d(text="Tap to start and stop").click()
     d(textContains="hold to record").must_wait()
     d.swipe(.5, .84, .5, .56, .5)

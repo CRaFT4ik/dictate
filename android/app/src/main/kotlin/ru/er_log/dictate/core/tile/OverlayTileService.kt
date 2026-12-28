@@ -42,7 +42,7 @@ class OverlayTileService : TileService() {
             FloatingButtonService.setEnabled(this, false)
             return
         }
-        // Microphone foreground services must be started while an activity is visible.
+        // Open the setup flow if a permission or model is missing.
         val intent = Intent(this, MainActivity::class.java).setAction(OPEN_OVERLAY)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (models.library.value.active == null) intent.action = ru.er_log.dictate.core.models.MODEL_SCREEN

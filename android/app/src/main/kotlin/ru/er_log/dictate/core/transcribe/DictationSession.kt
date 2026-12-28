@@ -80,7 +80,7 @@ internal class DictationSession(
 
     fun clearHistory() { recent.value = emptyList() }
 
-    fun start(source: Source) {
+    fun start(source: Source, beforeCapture: () -> Unit = {}) {
         if (state.value != null) return
         if (installer.busy) return notify(R.string.model_installing)
         if (models.library.value.active == null) {
@@ -96,6 +96,7 @@ internal class DictationSession(
             return
         }
         val target = if (source == Source.Overlay) PasteAccessibilityService.target ?: return else null
+        beforeCapture()
         val current = Capture(source, SystemClock.elapsedRealtime(), target = target)
         if (vibrate.value) pulse()
         // The five-minute capture limit also bounds queued audio on slow phones.

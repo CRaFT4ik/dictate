@@ -11,6 +11,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import java.util.concurrent.atomic.AtomicReference
+import ru.er_log.dictate.core.overlay.FloatingButtonService
 
 // Identity changes on each focus transition, including a return to the same field.
 // Never retain a node, its contents, or the user's selection while watching focus.
@@ -37,6 +38,9 @@ class PasteAccessibilityService : AccessibilityService() {
         connected.value = true
         watcher?.cancel()
         watcher = CoroutineScope(Dispatchers.Main.immediate).launch {
+            // Restore the bound window when Android reconnects Accessibility
+            // after process death, even if the settings activity is not open.
+            FloatingButtonService.onResume(this@PasteAccessibilityService)
             // Only inspect focus while a floating window is subscribed.
             focused.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watching ->
                 if (!watching) {
@@ -131,6 +135,7 @@ class PasteAccessibilityService : AccessibilityService() {
         watcher?.cancel()
         watcher = null
         if (holder.compareAndSet(this, null)) {
+            FloatingButtonService.detach(this)
             connected.value = false
             focused.value = null
         }

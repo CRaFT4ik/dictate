@@ -71,9 +71,6 @@
     <string name="overlay_tap_hint">Кертү кырында яздыру өчен бер басыгыз, туктату өчен кабат басыгыз. Күчерү өчен сөйрәгез.</string>
     <string name="overlay_size">Зурлык</string>
     <string name="overlay_transparency">Үтә күренмәлелек</string>
-    <string name="overlay_notification">Йөзмә төймә кабызылган</string>
-    <string name="disable_overlay">Төймәне сүндерү</string>
-    <string name="overlay_notification_settings">Белдерүне көйләү</string>
     <string name="configure_access">Өстәүне көйләү</string>
     <string name="setup_configured">Рөхсәтләр бирелде</string>
     <string name="setup_background">Модель фонда йөкләнә. Dictate кушымтасын хәзер үк ача аласыз. Модель урнаштырылгач, әйтеп яза аласыз.</string>

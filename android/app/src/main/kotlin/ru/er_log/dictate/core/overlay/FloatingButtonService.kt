@@ -2,7 +2,14 @@ package ru.er_log.dictate.core.overlay
 
 import android.Manifest
 import android.app.*
+import android.content.ComponentName
+import android.content.ServiceConnection
 import android.content.Context
+import android.os.Binder
+import android.os.IBinder
+import android.os.SystemClock
+import kotlinx.coroutines.delay
+import ru.er_log.dictate.core.accessibility.InputTarget
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -14,7 +21,6 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
@@ -66,7 +72,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
             notifications.createNotificationChannel(
                 NotificationChannel(CHANNEL, getString(R.string.floating_notification_channel),
                     NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
-            startForeground(NOTICE, notification(recording = false))
+            instance = this
             val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             val window = if (Build.VERSION.SDK_INT >= 30) {
                 val display = getSystemService(android.hardware.display.DisplayManager::class.java)
@@ -95,40 +101,35 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                                 label = "Floating window diameter")
                             val pixels = with(LocalDensity.current) { diameter.roundToPx() }
                             SideEffect { resize(pixels) }
-                            OverlayButton(session, style, ::move, ::savePosition)
+                            OverlayButton(session, style, ::requestStart, ::finishRecording, ::move, ::savePosition)
                         }
                     }
                     view.visibility = View.INVISIBLE
                     manager.addView(view, params)
                     button = view
-                    starting = false
                     running.value = true
                     Journal.event("Overlay attached")
                     launch {
-                        session.capture.map { it?.source == Source.Overlay && !it.processing }
-                            .onStart { emit(false) }.distinctUntilChanged().drop(1).collect { recording ->
-                                // Update the existing notice without starting a microphone service from the background.
-                                if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                                    == PackageManager.PERMISSION_GRANTED) {
-                                    try {
-                                        notifications.notify(NOTICE, notification(recording))
-                                    } catch (e: SecurityException) {
-                                        Journal.event("Overlay notification permission changed", e)
-                                    }
-                                }
-                            }
+                        session.capture.collect { capture ->
+                            if (capture?.source != Source.Overlay || capture.processing) leaveForeground()
+                        }
                     }
                     val keyboardOnly = settings.overlay.map { it.keyboardOnly }.distinctUntilChanged()
-                    combine(PasteAccessibilityService.editor, keyboardOnly, session.capture) { editor, required, capture ->
-                        val visible = editor != null && (!required || editor.keyboardVisible)
-                        Triple(editor?.target, visible, capture)
-                    }.collect { (field, visible, recording) ->
-                        if (recording?.source == Source.Overlay && !recording.processing &&
-                            (!visible || recording.target !== field)) {
-                            // Never leave an invisible microphone running. Closing just the
-                            // keyboard ends dictation normally if the editor is unchanged.
-                            session.finish(Source.Overlay, discard = recording.target !== field)
+                    combine(PasteAccessibilityService.editor, keyboardOnly) { editor, required ->
+                        Triple(editor?.target, required, editor?.keyboardVisible == true)
+                    }.distinctUntilChanged().collectLatest { (field, required, keyboard) ->
+                        if (pendingField !== field) cancelStart()
+                        val capture = session.capture.value
+                        if (capture?.source == Source.Overlay && capture.target !== field) {
+                            session.finish(Source.Overlay, discard = true)
                         }
+                        val visible = field != null && (!required || keyboard)
+                        if (visible == (view.visibility == View.VISIBLE)) return@collectLatest
+                        // IME windows can disappear and reappear during a single Back
+                        // animation. A new snapshot cancels this delay. Never delay
+                        // hiding for an ineligible editor or a lost focus.
+                        if (field != null && required) delay(if (keyboard) 120L else 220L)
+                        if (!visible) finishRecording(discard = field == null)
                         view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
                     }
                 } catch (e: CancellationException) {
@@ -177,26 +178,103 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         move(0, 0)
     }
 
+    private var pendingField: InputTarget? = null
+    private var pendingRequest = 0L
+    private var foreground = false
+
+    override fun onBind(intent: Intent): IBinder {
+        super.onBind(intent)
+        return Binder()
+    }
+
+    private fun requestStart() {
+        if (pendingField != null) return cancelStart()
+        if (button?.isShown != true || session.capture.value != null) return
+        val field = PasteAccessibilityService.target ?: return
+        pendingField = field
+        val request = SystemClock.elapsedRealtimeNanos()
+        pendingRequest = request
+        if (Build.VERSION.SDK_INT < 30) return beginRecording(request)
+        try {
+            startActivity(Intent(this, RecordingStartActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                .putExtra(RecordingStartActivity.REQUEST, request))
+            lifecycleScope.launch {
+                delay(2000)
+                if (pendingRequest == request) startFailed()
+            }
+        } catch (e: RuntimeException) {
+            startFailed(e)
+        }
+    }
+
+    private fun beginRecording(request: Long) {
+        if (request != pendingRequest) return
+        val field = pendingField ?: return
+        cancelStart()
+        if (field !== PasteAccessibilityService.target || button?.isShown != true ||
+            session.capture.value != null) return
+        try {
+            session.start(Source.Overlay) {
+                val notification = recordingNotification()
+                val intent = Intent(this, FloatingButtonService::class.java)
+                // A binding keeps the window alive, but does not start the service.
+                if (Build.VERSION.SDK_INT >= 30) startService(intent)
+                else startForegroundService(intent)
+                try {
+                    startForeground(NOTICE, notification)
+                    foreground = true
+                } catch (e: RuntimeException) {
+                    stopSelf()
+                    throw e
+                }
+            }
+        } catch (e: RuntimeException) {
+            startFailed(e)
+        } finally {
+            if (session.capture.value?.source != Source.Overlay) leaveForeground()
+        }
+    }
+
+    private fun cancelStart() {
+        pendingField = null
+        pendingRequest = 0L
+    }
+
+    private fun startFailed(error: Throwable? = null) {
+        cancelStart()
+        Journal.event("Overlay recording unavailable", error)
+        Toast.makeText(this, R.string.mic_failed, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun finishRecording(discard: Boolean) {
+        cancelStart()
+        session.finish(Source.Overlay, discard)
+    }
+
+    private fun leaveForeground() {
+        if (!foreground) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        foreground = false
+        stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        when (intent?.action) {
-            STOP_RECORDING -> session.finish(Source.Overlay)
-            DISABLE -> {
-                val capture = session.capture.value
-                if (capture?.source != Source.Overlay || capture.processing) setEnabled(this, false)
-            }
-        }
+        if (intent?.action == STOP_RECORDING) finishRecording(false)
+        if (!foreground) stopSelf(startId)
         return START_NOT_STICKY
     }
 
     private fun fail(error: Throwable? = null) {
         Journal.event("Overlay unavailable", error)
         Toast.makeText(this, R.string.overlay_failed, Toast.LENGTH_LONG).show()
-        stopSelf()
+        detach(this)
     }
 
     override fun onDestroy() {
-        starting = false
+        if (instance === this) instance = null
+        cancelStart()
         running.value = false
         button?.let {
             session.finish(Source.Overlay, discard = true)
@@ -204,38 +282,26 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
             it.disposeComposition()
         }
         button = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        leaveForeground()
         Journal.event("Overlay stopped")
         super.onDestroy()
     }
 
-    private fun notification(recording: Boolean): Notification {
-        val action = if (recording) STOP_RECORDING else DISABLE
-        val label = if (recording) R.string.dictate_stop else R.string.disable_overlay
+    private fun recordingNotification(): Notification {
         val control = PendingIntent.getService(this, 0,
-            Intent(this, FloatingButtonService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-        // Android requires a foreground notification for the microphone service.
-        // Leave the download channel alone when the user silences the overlay.
-        val preferences = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
-        val configure = PendingIntent.getActivity(this, 0, preferences, PendingIntent.FLAG_IMMUTABLE)
+            Intent(this, FloatingButtonService::class.java).setAction(STOP_RECORDING), PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(getString(if (recording) R.string.listening else R.string.overlay_notification))
+            .setContentTitle(getString(R.string.listening))
             .setSilent(true).setOnlyAlertOnce(true).setShowWhen(false)
             .setContentIntent(open).setOngoing(true)
-            .addAction(0, getString(label), control)
-            .apply {
-                if (!recording) addAction(0, getString(R.string.overlay_notification_settings), configure)
-            }.build()
+            .addAction(0, getString(R.string.dictate_stop), control).build()
     }
 
     companion object {
         private const val CHANNEL = "dictate_overlay"
         private const val NOTICE = 1001
-        private const val DISABLE = "ru.er_log.dictate.DISABLE_OVERLAY"
         private const val STOP_RECORDING = "ru.er_log.dictate.STOP_OVERLAY_RECORDING"
         private val running = MutableStateFlow(false)
         val isRunning = running.asStateFlow()
@@ -257,15 +323,35 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
             reconcile(context, allowed && enabled(context))
         }
 
-        private var starting = false
+        // A bound service owns the idle window. Only the microphone needs
+        // foreground lifetime and the corresponding system notification.
+        private var bound = false
+        private var instance: FloatingButtonService? = null
+        private val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+
+        internal fun confirmStart(request: Long) {
+            instance?.beginRecording(request)
+        }
+
+        internal fun detach(context: Context) = reconcile(context, false)
 
         private fun reconcile(context: Context, enable: Boolean) {
-            if (enable == (running.value || starting)) return
-            val intent = Intent(context, FloatingButtonService::class.java)
+            if (enable == bound) return
+            val app = context.applicationContext
             try {
-                if (!enable) context.stopService(intent)
-                else ContextCompat.startForegroundService(context, intent)
-                starting = enable
+                if (enable) {
+                    bound = app.bindService(Intent(app, FloatingButtonService::class.java),
+                        connection, Context.BIND_AUTO_CREATE)
+                    if (!bound) Toast.makeText(app, R.string.overlay_failed, Toast.LENGTH_LONG).show()
+                } else {
+                    bound = false
+                    instance?.finishRecording(discard = true)
+                    instance?.leaveForeground()
+                    app.unbindService(connection)
+                }
             } catch (e: RuntimeException) {
                 Journal.event("Overlay request denied", e)
                 Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()

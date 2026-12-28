@@ -20,6 +20,7 @@ import ru.er_log.dictate.core.overlay.FloatingButtonService
 import ru.er_log.dictate.core.tile.OverlayTileService
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.scaleIn
@@ -125,7 +126,9 @@ class MainActivity : ComponentActivity() {
                         slideInHorizontally(tween(320)) { -it / 5 } +
                             scaleIn(initialScale = 0.94f, animationSpec = tween(320))
                     },
-                    popExitTransition = { slideOutHorizontally(tween(320)) { it } },
+                    popExitTransition = {
+                        slideOutHorizontally(tween(320)) { it } + fadeOut(tween(320))
+                    },
                 ) {
                     composable("setup") {
                         SetupScreen(openModels) {

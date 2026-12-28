@@ -18,17 +18,23 @@ public class Editor extends Activity {
     private EditText plain, numeric, password;
     private Button outside;
 
-    // Change input focus without moving the test cursor or opening the keyboard.
+    private void showKeyboard(EditText field) {
+        field.requestFocus();
+        field.post(() -> getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .showSoftInput(field, 0));
+    }
+
+    // Change focus without moving the selection with a tap.
     public boolean onKeyDown(int key, KeyEvent event) {
         if (plain != null) {
             switch (key) {
                 case KeyEvent.KEYCODE_F1: outside.requestFocus(); return true;
                 case KeyEvent.KEYCODE_F2:
-                    plain.requestFocus();
+                    showKeyboard(plain);
                     plain.setSelection(7, 18);
                     return true;
-                case KeyEvent.KEYCODE_F3: numeric.requestFocus(); return true;
-                case KeyEvent.KEYCODE_F4: password.requestFocus(); return true;
+                case KeyEvent.KEYCODE_F3: showKeyboard(numeric); return true;
+                case KeyEvent.KEYCODE_F4: showKeyboard(password); return true;
             }
         }
         return super.onKeyDown(key, event);

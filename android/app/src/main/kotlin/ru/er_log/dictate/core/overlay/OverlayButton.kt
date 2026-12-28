@@ -44,7 +44,8 @@ private class Gesture {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun OverlayButton(session: DictationSession, style: OverlayPreferences, move: (Int, Int) -> Unit, save: () -> Unit) {
+internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
+                           start: () -> Unit, finish: (Boolean) -> Unit, move: (Int, Int) -> Unit, save: () -> Unit) {
     val gesture = remember { Gesture() }
     val slop = LocalViewConfiguration.current.touchSlop
     val scope = rememberCoroutineScope()
@@ -63,8 +64,8 @@ internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
         tween(160), label = "Overlay opacity")
     fun toggle() {
         when (session.capture.value?.source) {
-            null -> session.start(Source.Overlay)
-            Source.Overlay -> session.finish(Source.Overlay)
+            null -> start()
+            Source.Overlay -> finish(false)
             else -> Unit
         }
     }
@@ -87,8 +88,8 @@ internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
                     hold = if (tap || session.capture.value != null) null else scope.launch {
                         delay(210)
                         if (session.capture.value == null) {
-                            session.start(Source.Overlay)
-                            started = session.capture.value?.source == Source.Overlay
+                            started = true
+                            start()
                         }
                     }
                 }
@@ -112,7 +113,7 @@ internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
                     val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
                     when {
                         dragging -> save()
-                        started -> session.finish(Source.Overlay, discard = cancelled)
+                        started -> finish(cancelled)
                         tap && !cancelled -> toggle()
                     }
                     started = false
