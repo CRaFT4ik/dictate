@@ -31,6 +31,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -61,6 +63,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
     private lateinit var manager: WindowManager
     private lateinit var params: WindowManager.LayoutParams
     private var button: ComposeView? = null
+    private var shown by mutableStateOf(false)
     private val density get() = resources.displayMetrics.density
 
     override fun onCreate() {
@@ -85,6 +88,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     val size = (initial.sizeDp * density).roundToInt()
                     params = WindowManager.LayoutParams(size, size, type,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT).apply {
                         gravity = Gravity.TOP or Gravity.START
                     }
@@ -101,7 +105,10 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                                 label = "Floating window diameter")
                             val pixels = with(LocalDensity.current) { diameter.roundToPx() }
                             SideEffect { resize(pixels) }
-                            OverlayButton(session, style, ::requestStart, ::finishRecording, ::move, ::savePosition)
+                            OverlayButton(session, style, ::requestStart, ::finishRecording, ::move, ::savePosition,
+                                visible = shown, onHidden = {
+                                    if (!shown) button?.visibility = View.INVISIBLE
+                                })
                         }
                     }
                     view.visibility = View.INVISIBLE
@@ -128,12 +135,20 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     combine(PasteAccessibilityService.editor, keyboardOnly) { editor, required ->
                         overlayState(editor, required)
                     }.distinctUntilChanged().collectLatest { state ->
-                        if (state.visible == (view.visibility == View.VISIBLE)) return@collectLatest
+                        if (state.visible == shown) return@collectLatest
                         // New window events cancel pending transitions, while
                         // selection updates never reset the visibility timer.
                         delay(state.settleMs)
                         if (!state.visible) finishRecording(discard = PasteAccessibilityService.target == null)
-                        view.visibility = if (state.visible) View.VISIBLE else View.INVISIBLE
+                        // Stop intercepting taps immediately. Compose hides the window
+                        // only after the exit animation has actually finished.
+                        shown = state.visible
+                        val passThrough = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        params.flags = if (shown) params.flags and passThrough.inv() else params.flags or passThrough
+                        view.importantForAccessibility = if (shown) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                        manager.updateViewLayout(view, params)
+                        if (shown) view.visibility = View.VISIBLE
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -192,7 +207,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
 
     private fun requestStart() {
         if (pendingField != null) return cancelStart()
-        if (button?.isShown != true || session.capture.value != null) return
+        if (!shown || button?.isShown != true || session.capture.value != null) return
         val field = PasteAccessibilityService.target ?: return
         pendingField = field
         val request = SystemClock.elapsedRealtimeNanos()
@@ -215,7 +230,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         if (request != pendingRequest) return
         val field = pendingField ?: return
         cancelStart()
-        if (field !== PasteAccessibilityService.target || button?.isShown != true ||
+        if (!shown || field !== PasteAccessibilityService.target || button?.isShown != true ||
             session.capture.value != null) return
         try {
             session.start(Source.Overlay) {

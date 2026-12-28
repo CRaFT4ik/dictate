@@ -45,7 +45,17 @@ private class Gesture {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
-                           start: () -> Unit, finish: (Boolean) -> Unit, move: (Int, Int) -> Unit, save: () -> Unit) {
+                           start: () -> Unit, finish: (Boolean) -> Unit, move: (Int, Int) -> Unit, save: () -> Unit,
+                           visible: Boolean, onHidden: () -> Unit) {
+    val presence = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            presence.animateTo(1f, tween(210, easing = LinearOutSlowInEasing))
+        } else {
+            presence.animateTo(0f, tween(145, easing = FastOutLinearInEasing))
+            onHidden()
+        }
+    }
     val gesture = remember { Gesture() }
     val slop = LocalViewConfiguration.current.touchSlop
     val scope = rememberCoroutineScope()
@@ -70,7 +80,12 @@ internal fun OverlayButton(session: DictationSession, style: OverlayPreferences,
         }
     }
     DisposableEffect(Unit) { onDispose { gesture.hold?.cancel() } }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity }.semantics {
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        val progress = presence.value
+        alpha = opacity * progress
+        scaleX = .76f + .24f * progress
+        scaleY = scaleX
+    }.semantics {
         role = Role.Button
         onClick { toggle(); true }
     }.pointerInteropFilter { event ->
