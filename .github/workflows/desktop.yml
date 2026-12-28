@@ -115,6 +115,9 @@ jobs:
             if [[ "$abi" == arm64-v8a ]]; then file=signed/Dictate-android-arm64-v8a.apk; fi
             "$signer" sign --ks "$key" --ks-key-alias dictate --ks-pass env:STORE_PASSWORD \
               --out "$file" "android/app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
+            for notice in LICENSE LICENSE-APACHE-2.0.txt; do
+              unzip -p "$file" "assets/$notice" | cmp - "$notice"
+            done
             "$signer" verify --print-certs "$file" > "$RUNNER_TEMP/certificate"
             grep -F 'certificate SHA-256 digest: 560302564427a3734f19c209c42f1af9cfab1604fdf8a4b68c7fa22e9ac095f6' "$RUNNER_TEMP/certificate"
           done
@@ -169,6 +172,8 @@ jobs:
               --notes "Windows x64 · macOS Apple Silicon · Linux x64 · Android 8+ (universal or arm64-v8a).
 
           Android uses a dedicated release key. Switching from an earlier local debug APK requires a one-time reinstall. Models download separately.
+
+          [Dictate Community License 1.0](https://github.com/$GH_REPO/blob/$GITHUB_SHA/LICENSE) · Free personal use. Commercial terms apply.
 
           [Source](https://github.com/$GH_REPO/commit/$GITHUB_SHA) · [Build log](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
           fi

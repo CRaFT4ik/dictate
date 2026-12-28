@@ -8,7 +8,17 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val licenseDir = layout.buildDirectory.dir("generated/licenseAssets")
+val licenseAssets by tasks.registering(Sync::class) {
+    from(rootProject.file("../LICENSE"), rootProject.file("../LICENSE-APACHE-2.0.txt"))
+    into(licenseDir)
+}
+
+tasks.named("preBuild") { dependsOn(licenseAssets) }
+
 android {
+    sourceSets.getByName("main").assets.srcDir(licenseDir)
+
     namespace = "ru.er_log.dictate"
     compileSdk = 35
     // Compress the four CPU variants in the universal APK. Android extracts

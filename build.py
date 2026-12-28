@@ -15,7 +15,7 @@ def build_unix(target, binary=None):
     """Package scripts with Unix permissions even when building on Windows."""
     files = [
         "dictate.py", "dictate.sh", "server.py", "client.py", "wav_utils.py",
-        "hallucinations.txt", "LICENSE", "requirements.txt", "README.md", "ui/fonts/Manrope-OFL.txt",
+        "hallucinations.txt", "LICENSE", "LICENSE-APACHE-2.0.txt", "requirements.txt", "README.md", "ui/fonts/Manrope-OFL.txt",
         "README.ru.md", "ARCHITECTURE.md",
     ]
     files.extend(f"dictation/{p.name}" for p in sorted((ROOT / "dictation").glob("*.py")))

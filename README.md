@@ -29,4 +29,12 @@ The button appears in focused text fields except password fields. Tap once to re
 
 The interface is available in English, Russian and Tatar. On Android 13 and later, choose the language in system Settings → Apps → Dictate → Language.
 
-[Setup and builds](docs/setup.md) · [All releases](https://github.com/CRaFT4ik/dictate/releases) · [Apache 2.0](LICENSE)
+[Setup and builds](docs/setup.md) · [All releases](https://github.com/CRaFT4ik/dictate/releases)
+
+## License
+
+Personal use, including everyday work and freelancing, is free. You can modify Dictate and share noncommercial forks with attribution.
+
+Standalone products pay **5% on annual revenue above US$10,000**. Business deployments and embedding in another commercial product require a separate agreement.
+
+[Dictate Community License 1.0](LICENSE) · [Examples and FAQ](docs/licensing.md) · [Contact Eldar Tim](https://t.me/CRaFT4ik)

@@ -1,201 +1,143 @@
-                                 Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+Dictate Community License 1.0
+=============================
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+Copyright © 2026 Eldar Timraleev (Eldar Tim)
+https://eldar.tv/ · https://github.com/CRaFT4ik/dictate
+Licensing and notices · https://t.me/CRaFT4ik
 
-   1. Definitions.
+1. Scope and acceptance
+-----------------------
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+“Dictate” means the original software and accompanying documentation that
+Eldar Timraleev (“Author”) offers with this license, in source or binary form.
+“You” means the individual or legal entity exercising the rights below. If
+acting for an entity, you must have authority to bind it.
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+By exercising a right that requires permission under this license, you accept
+these terms. If you decline, you may still exercise rights available under
+law or another license. The Author grants you a worldwide, nonexclusive
+license for the term of the applicable copyrights, subject to these terms.
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+Earlier releases retain their original terms. In particular, rights already
+granted under Apache License 2.0 through commit
+32b9117b98978efe73fa80ebd54b5e24a61f07b2 remain available for that material
+under LICENSE-APACHE-2.0.txt. This license covers the new work and the
+combined release to the extent of the Author's rights. Third-party code,
+fonts, models and other separately licensed materials retain their own terms.
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+2. Free use and distribution
+----------------------------
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+You may download, install, run, copy, study, fork, modify, build, publicly
+display and distribute Dictate, including modified versions, free of charge
+for personal, educational and other noncommercial purposes. Individuals may
+also use Dictate as a personal productivity tool in paid work, including
+freelance work. You own your changes subject to rights in the original work.
+The Author claims no rights in your recordings, transcripts or work output.
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+You may distribute source and binaries, including online, subject to section 3.
+Commercial products require section 4 or a separate written license. Internal
+deployment by a business, including centrally providing Dictate to employees,
+and embedding Dictate as a feature of another commercial product require a
+separate written license from the Author before use, regardless of revenue.
+Running infrastructure solely to provide a product permitted by section 4
+is included in that section.
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+3. Distribution conditions
+---------------------------
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+With each copy, include this license, the Author's copyright notice, the
+original repository URL and all applicable third-party notices and licenses.
+Keep existing author credits, including visible in-app attribution. Identify
+modified versions prominently as unofficial, state who changed them and
+describe and date the changes. Do not imply endorsement or use the Author's
+name or marks to brand your version. Factual attribution is permitted.
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+Each recipient obtains rights in Dictate directly from the Author on these
+terms. You may license your own additions separately without restricting
+those rights. You may not sublicense the Author's rights or remove these
+conditions. No publication of your source code is required by this license.
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+4. Standalone commercial products
+----------------------------------
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+You may also exercise the rights in section 2 commercially to develop,
+operate, market and distribute Dictate or a derivative as a standalone
+product, including a hosted service whose primary function is dictation,
+subject to sections 3–6. This covers sales, subscriptions, paid upgrades,
+advertising and other monetization. This grant does not cover the separate
+license cases in section 2. A downstream operator monetizing its own version
+is independently responsible for its own receipts.
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+The annual royalty is 5% of the portion of Revenue above USD 10,000 per
+calendar year (UTC). No royalty is due on the first USD 10,000. The threshold
+resets on January 1 and applies once across all covered products, versions,
+platforms and sales channels of you and entities under common control.
+Control means direct or indirect ownership of more than half of voting rights
+or the power to direct management. Allocate the group royalty among
+operators in proportion to their year-to-date Revenue. A single consolidated
+report and payment may cover the group. Count each receipt only once and
+exclude internal group transfers.
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+5. Revenue and calculation
+--------------------------
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+Revenue is gross consideration received by you or on your behalf from the
+covered products, including receipts collected by marketplaces or agents,
+before commissions, processing fees, operating costs and income taxes.
+Deduct only documented refunds, chargebacks and separately stated indirect
+sales taxes collected and remitted. Exclude unrelated earnings, fees for
+work performed using Dictate as a personal tool and voluntary gifts giving
+no access, benefit or other consideration. Allocate bundles and noncash
+consideration at documented, reasonable standalone market values.
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+Use actual USD settlement amounts before fees where available. Otherwise
+convert on the receipt date using the most recent published rate of the
+central bank of the currency's issuing jurisdiction, or a consistently
+applied, documented public market rate if unavailable.
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+At each quarter end, calculate 0.05 × max(0, year-to-date Revenue − 10,000)
+in USD, subtract royalties already paid for that year and round to the nearest
+cent. Apply refunds to the original sale year. Credit overpayments against
+the next payment. On request the Author will refund any remaining credit
+within 30 days of reconciliation.
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+6. Reporting and payment
+------------------------
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+Within 30 days after the end of the first calendar quarter in which annual
+Revenue exceeds the threshold, and each remaining quarter of that year,
+send the Author a private statement and pay the amount due. No report is
+required for years below or at the threshold. Promptly correct errors.
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+Identify the operator, covered entities and products, reporting period,
+gross receipts, deductions, currency conversions, cumulative Revenue,
+royalties previously paid and balance due. Keep supporting records for
+three years and provide reasonable substantiation on written request.
+Do not transmit end-user recordings, transcripts or personal customer data.
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+Use the licensing contact above for reports and payment instructions. Pay
+in USD or another currency agreed in writing. If instructions are unavailable
+despite a timely request, report on time and pay within 30 days of receiving
+lawful instructions. A delay solely for that reason is not a breach. Each
+party must comply with applicable tax law. Document any mandatory withholding.
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+7. Termination and other terms
+------------------------------
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+You may end this license by ceasing licensed activities. If you breach these
+terms and fail to cure within 30 days after receiving written notice, your
+rights under this license terminate. Cease activities relying on the grant.
+Accrued payments, related reporting and recordkeeping obligations survive.
+Compliant recipients retain their direct licenses.
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+The Author reserves all rights not expressly granted and may agree different
+terms with you in writing. A later license version does not retroactively
+change the terms for a copy already received. If a provision is unenforceable,
+the remaining provisions continue to the extent permitted by law.
 
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
+Dictate is provided “as is”, without warranties of any kind, including
+merchantability, fitness for a particular purpose and noninfringement.
+To the extent permitted by applicable law, the Author is not liable for
+damages arising from use or inability to use Dictate. Mandatory rights and
+liabilities that cannot lawfully be excluded remain unaffected.

@@ -115,6 +115,8 @@ def build(clean):
         VENDOR / "get-pip.py",
         ROOT / "microphone.ico",
         PROJECT / "dictate.py",
+        PROJECT / "LICENSE",
+        PROJECT / "LICENSE-APACHE-2.0.txt",
         PROJECT / "hallucinations.txt",
     ]
     missing = [str(p) for p in data if not p.exists()]
@@ -149,6 +151,8 @@ def build(clean):
     # Ship the end-user note beside the exe. It lives in docs/ so that
     # --clean, which wipes dist/, cannot eat it.
     shutil.copyfile(ui / "fonts/Manrope-OFL.txt", DIST / "Manrope-OFL.txt")
+    shutil.copyfile(PROJECT / "LICENSE", DIST / "LICENSE.txt")
+    shutil.copyfile(PROJECT / "LICENSE-APACHE-2.0.txt", DIST / "LICENSE-APACHE-2.0.txt")
     for note in DOCS.glob("*.txt"):
         shutil.copyfile(note, DIST / note.name)
 

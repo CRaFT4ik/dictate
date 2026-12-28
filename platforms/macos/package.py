@@ -68,7 +68,7 @@ def build_app(binary, dist):
         )
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         for name in ("platforms/macos/worker.py", "wav_utils.py", "hallucinations.txt", "LICENSE",
-                     "ui/fonts/Manrope-OFL.txt"):
+                     "LICENSE-APACHE-2.0.txt", "ui/fonts/Manrope-OFL.txt"):
             shutil.copy2(ROOT / name, resources)
         (resources / "dictation").mkdir()
         for module in (ROOT / "dictation").glob("*.py"):
