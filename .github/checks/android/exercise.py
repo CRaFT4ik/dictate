@@ -178,7 +178,7 @@ def speech():
 
 
 def overlay():
-    sh("appops set " + PACKAGE + " SYSTEM_ALERT_WINDOW allow")
+    assert "allow" in sh("appops get " + PACKAGE + " SYSTEM_ALERT_WINDOW")
     sh("settings put secure enabled_accessibility_services " + PACKAGE + "/.core.accessibility.PasteAccessibilityService")
     sh("settings put secure accessibility_enabled 1")
     d.press("home")
@@ -237,10 +237,13 @@ try:
     time.sleep(.6)
     shot("overlay-permission")
     d(text="Dictate").click()
-    switch = d(className="android.widget.Switch")
+    switch = d(packageName="com.android.settings", checkable=True, clickable=True)
     switch.must_wait()
     assert switch.info["enabled"] and not switch.info["checked"]
     shot("overlay-switch")
+    switch.click()
+    wait(lambda: switch.info["checked"], "overlay grant")
+    print("System overlay switch enabled")
     d.press("back")
     d(text="Dictate").must_wait()
     d.press("back")
@@ -255,12 +258,12 @@ try:
     d(text="Open Settings").must_wait()
     d.press("back")
     time.sleep(.8)
-    with motion("navigation"):
-        check_navigation()
     models()
     with motion("speech"):
         speech()
     overlay()
+    with motion("navigation"):
+        check_navigation()
     report()
 finally:
     shot("last")
