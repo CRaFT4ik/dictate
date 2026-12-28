@@ -92,16 +92,17 @@ def inject():
 
 def check_navigation():
     d(description="Settings").click()
-    d(text="Share diagnostic log").must_wait()
+    d(textStartsWith="Hold to dictate").must_wait()
+    assert not d(text="60 dp").exists and not d(text="0%").exists
     for right in [False, True]:
         edge_back(right)
         d(text="Floating button").must_wait()
         d(description="Settings").click()
-        d(text="Share diagnostic log").must_wait()
+        d(text="Tap to start and stop").must_wait()
     d(text="Speech models").click()
     d(textStartsWith="Download ·").must_wait()
     edge_back()
-    d(text="Share diagnostic log").must_wait()
+    d(text="Tap to start and stop").must_wait()
     edge_back(True)
     d(text="Floating button").must_wait()
     edge_back()
@@ -217,11 +218,10 @@ def overlay():
             if rgb == (129, 241, 197)]
     assert len(mint) > 200, "missing floating microphone in the external editor"
     x, y = [round(sum(axis) / len(mint)) for axis in zip(*mint)]
-    hold = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "input", "swipe",
-                             str(x), str(y), str(x), str(y), "11500"])
+    sh(f"input tap {x} {y}")
     time.sleep(1)
     inject()
-    hold.wait(timeout=20)
+    sh(f"input tap {x} {y}")
     # Keep UiAutomation disconnected until offline decoding and paste finish.
     time.sleep(18)
     d.start_uiautomator()
@@ -230,10 +230,44 @@ def overlay():
     text = editor.get_text()
     assert text.startswith("Before ") and "[selection]" not in text and text.endswith("  after"), repr(text)
     shot("inserted")
-    print("Overlay press, recognition and external selection replacement verified")
+    print("Two taps, recognition and external selection replacement verified")
+    sh("settings delete secure enabled_accessibility_services")
+    open_app()
+    d(description="Settings").click()
+    d(text="Tap to start and stop").must_wait()
+    time.sleep(.8)
+    shot("preferences")
+    d(text="Tap to start and stop").click()
+    d(textStartsWith="Hold to dictate").must_wait()
+    for title in ["Size", "Transparency"]:
+        slider = d(description=title)
+        slider.must_wait()
+        bounds = slider.info["bounds"]
+        d.click((bounds["left"] + bounds["right"] * 3) // 4, slider.center()[1])
+        time.sleep(.6)
+    shot("custom")
+    assert not d(text="60 dp").exists and not d(text="0%").exists
+    d.press("back")
+    time.sleep(.8)
+    # The same window should resize in place and use the new mode immediately.
+    sh("am start -W -n test.dictate.editor/.Editor")
+    time.sleep(1)
+    screen = capture("custom-editor")
+    # Find the tinted border over the editor's light background near the right edge.
+    w, h = screen.size
+    points = [(i % w, i // w) for i, (r, g, b) in enumerate(screen.getdata())
+              if g - r > 20 and g > b and i % w > w * .6 and h * .3 < i // w < h * .7]
+    assert len(points) > len(mint)
+    x, y = [round(sum(axis) / len(points)) for axis in zip(*points)]
+    hold = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "input", "swipe",
+                             str(x), str(y), str(x), str(y), "3500"])
+    time.sleep(1)
+    active = capture("held")
+    assert sum(1 for r, g, b in active.getdata() if r > 240 and 120 < g < 170 and b < 150) > 250
+    hold.wait(timeout=8)
+    print("Live resizing, transparency and hold mode verified")
     sh("appops set " + PACKAGE + " SYSTEM_ALERT_WINDOW deny")
     sh("pm revoke " + PACKAGE + " android.permission.RECORD_AUDIO")
-    sh("settings delete secure enabled_accessibility_services")
     time.sleep(1)
     open_app()
     d(text="Allow microphone").must_wait()
@@ -249,6 +283,9 @@ def report():
     d.press("back")
     open_app()
     d(description="Settings").click()
+    d(text="Tap to start and stop").must_wait()
+    time.sleep(.6)
+    d.swipe(.5, .82, .5, .23, .4)
     d(text="Share diagnostic log").click()
     d(text="Fixture").click()
     d(text="Crash report verified").must_wait()
@@ -258,6 +295,12 @@ def report():
 try:
     sh("logcat -c")
     open_app()
+    for code, title in [("ru", "Плавающая кнопка"), ("tt", "Йөзмә төймә"), ("en", "Floating button")]:
+        sh(f"cmd locale set-app-locales {PACKAGE} --user 0 --locales {code}")
+        d(text=title).must_wait(timeout=20)
+        time.sleep(1)
+        shot(code)
+    print("Android per-app language selection verified")
     d(text="Automatic paste").must_wait()
     time.sleep(1)
     shot("home")
