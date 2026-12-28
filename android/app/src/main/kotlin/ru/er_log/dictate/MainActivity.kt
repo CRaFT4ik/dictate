@@ -13,6 +13,7 @@ import ru.er_log.dictate.core.models.MODEL_SCREEN
 import ru.er_log.dictate.feature.models.ModelsScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
@@ -81,6 +82,10 @@ class MainActivity : ComponentActivity() {
                         ModelsScreen(onBack = { navController.popBackStack() })
                     }
                     composable("settings") {
+                        LifecycleStartEffect(Unit) {
+                            FloatingButtonService.setSettingsVisible(true)
+                            onStopOrDispose { FloatingButtonService.setSettingsVisible(false) }
+                        }
                         SettingsScreen(onModels = openModels, onBack = { navController.popBackStack() })
                     }
                 }

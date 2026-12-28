@@ -10,6 +10,7 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -94,6 +95,13 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     button = view
                     running.value = true
                     Journal.event("Overlay attached")
+                    // The settings preview replaces the idle overlay so that it
+                    // cannot intercept touches intended for a slider or checkbox.
+                    combine(settingsVisible, session.capture) { visible, capture ->
+                        visible && capture?.source != Source.Overlay
+                    }.distinctUntilChanged().collect { hide ->
+                        view.visibility = if (hide) View.INVISIBLE else View.VISIBLE
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: RuntimeException) { fail(e) }
@@ -177,6 +185,12 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     companion object {
+        private val settingsVisible = MutableStateFlow(false)
+
+        internal fun setSettingsVisible(visible: Boolean) {
+            settingsVisible.value = visible
+        }
+
         private val running = MutableStateFlow(false)
         val isRunning = running.asStateFlow()
 
