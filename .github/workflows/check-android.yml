@@ -1,0 +1,64 @@
+name: Android release checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/checks/android/**', '.github/workflows/check-android.yml']
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify the published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -p Dictate-android.apk -p SHA256SUMS.txt
+          grep ' Dictate-android.apk$' SHA256SUMS.txt | sha256sum -c
+      - name: Start an isolated Android 15 emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          sdkmanager 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          echo no | avdmanager create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          apksigner verify --print-certs Dictate-android.apk
+          adb start-server
+          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          python -m pip install -q uiautomator2 grpcio-tools pillow
+          python -m grpc_tools.protoc -I "$ANDROID_HOME/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/alphacep/vosk-api/master/python/example/test.wav -o speech.wav
+          timeout 200 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell input keyevent 82
+          adb install -g Dictate-android.apk
+          bash .github/checks/android/editor.sh
+      - name: Exercise model management, audio, gestures, paste and diagnostics
+        env:
+          PYTHONPATH: .
+        run: python -u .github/checks/android/exercise.py
+      - name: Stop and remove the test device
+        if: always()
+        run: |
+          timeout 10 adb -s emulator-5554 emu kill || true
+          avdmanager delete avd -n dictate-test || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-checks
+          path: evidence/
+          retention-days: 1
+          if-no-files-found: ignore
