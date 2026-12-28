@@ -1,140 +1,27 @@
-# 🎙️ Local Voice Dictation
+# Dictate
 
-Offline speech-to-text by hotkey: hold a key (or mouse button), speak, release — speech is recognized locally. Dictate pastes the text into the active window.
+[Русский](README.ru.md)
 
-🇷🇺 Russian: [README.ru.md](./README.ru.md)
+Dictate into a chat, editor or terminal. Dictate transcribes speech on your device and inserts the text at the cursor. Once you download a model, you can work offline.
 
-## [Download Dictate](https://github.com/CRaFT4ik/dictate/releases/latest)
+## Download
 
-[Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)
+[Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android · universal](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)
 
-Automatic releases are kept for nine months. Switching from an old debug APK to the release APK requires a one-time reinstall.
+## Desktop
 
----
+1. Extract the archive, open Dictate and choose a microphone and model. Start with Whisper for multilingual dictation or GigaAM ONNX for Russian.
+2. Place the cursor in a text field. Hold **Ctrl + Space** on Windows and Linux or **⌃ ⇧ Space** on Mac.
+3. Speak and release the keys to insert the text. To save a transcript to history only, use the microphone button in Dictate.
 
-## ✨ Features
+On macOS, grant Accessibility access for automatic paste. On Linux, use X11 for reliable global shortcuts.
 
-- 🔒 **Offline in local mode** — nothing leaves your machine
-- 🧠 **Three ASR backends** — pick one at first launch
-  - **GigaAM v3 ONNX** — lightweight CPU default via Sherpa
-  - **Whisper large-v3-turbo** — multilingual (99 languages)
-  - **GigaAM v3 e2e_rnnt** — Russian-only, ~2× more accurate, better punctuation
-- ⚡ **CUDA acceleration** (CPU also works)
-- ⌨️🖱️ **Custom hotkey** — keyboard, mouse, or any combo
-- 📋 **Clipboard preservation** — Windows dictation leaves all clipboard formats untouched
-- 📦 **Auto-installs its own dependencies** on first run — no `pip install` needed
+## Android
 
----
+Download an English or Russian model in the app and allow microphone access. For the floating button, allow Dictate to display over other apps and enable its Accessibility service.
 
-## 🚀 Quick start
+The button appears in focused text fields except password fields. Tap once to record and again to insert. Leaving the field cancels recording. In Settings, you can switch to press-and-hold and adjust the button’s size and transparency.
 
-```bash
-git clone https://github.com/CRaFT4ik/dictate.git
-cd dictate
-```
+The interface is available in English, Russian and Tatar. On Android 13 and later, choose the language in system Settings → Apps → Dictate → Language.
 
-Then run:
-
-| OS | Command |
-|---|---|
-| 🪟 Windows | `.\dictate.ps1` |
-| 🐧 Linux   | `bash dictate.sh` |
-| 🍎 macOS   | `bash dictate.sh` |
-
-Select a model and a microphone in Settings. Hold the microphone test button for up to ten seconds and play the result. Select Auto, CPU or NVIDIA GPU for Whisper and GigaAM PyTorch. GigaAM ONNX runs on CPU.
-
-Hold Ctrl + Space to paste in the active app. On Mac, the default shortcut is ⌃⇧Space. Click the microphone to record into history. Search, expand and copy transcripts. Up to 100 transcripts are stored in plain text in `history.json` unless disabled. The last ten clips stay in memory until exit.
-
-Building from source requires Rust via rustup and a native linker. Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev` on Debian. Windows needs WebView2 and MSVC build tools. Use `python dictate.py --console` for the CLI.
-
-> Requires Python 3.10+ pre-installed.
-
----
-
-## Builds and Android
-
-Run `python build.py windows` on Windows after `pip install pyinstaller`.
-The EXE supports `--tray`. Minimize hides the window and Close exits.
-Run `python build.py linux` on Linux for the target architecture. Extract `dist/Dictate-linux.tar.gz` to a writable directory and run `Dictate/Start-Dictate.sh`. The archive includes the native UI. Install Python and system libraries separately. Cross-host Unix archives include Rust sources.
-
-All three platforms support **Start at login**. Move the app to its permanent location before enabling the checkbox and saving settings.
-
-### macOS 13+
-
-On a Mac with Xcode Command Line Tools, run `bash platforms/macos/build.sh` from the project root. The script downloads missing uv and Rust tools into your user cache, builds and extracts `dist/Dictate-macos.zip`, and reveals `dist/Dictate.app` in Finder. Quit Dictate with ⌘Q before rebuilding. Each successful build replaces the previous app in `dist`. The ad hoc signed app targets the build Mac’s architecture and includes Python. The first model download requires internet access.
-
-Allow microphone access. The desktop UI registers shortcuts without Input Monitoring. Shortcut dictation pastes into the active app with a trailing space. The microphone button records to history only. For automatic paste, click “Request access” in the Dictate warning and open settings from the macOS prompt. The pane name varies by macOS version. Until access is granted, text is copied to the clipboard.
-
-On first launch after reinstalling, Dictate checks both permissions. If neither is available, Dictate refreshes its Launch Services registration and checks again. Only if both checks still fail does it reset Accessibility once for its own bundle ID and the current user. Grant access in the macOS prompt if requested again. Set `DICTATE_SIGN_IDENTITY` to sign successive builds with the same certificate.
-
-When macOS allows Accessibility but blocks simulated ⌘V, Dictate invokes Paste in the active app’s menu. If the command is missing, Dictate tries to insert text directly into the focused field. If the app refuses, the text stays on the clipboard for manual pasting.
-
-Press ⌘, to choose a model. Recognition runs on CPU. The yellow button hides the window in the menu bar. The red button and ⌘W let you hide or quit and remember the choice. Hold ⌥ while closing to choose again. Reopen from the menu bar. ⌘Q quits Dictate.
-
-### Android 8.0+
-
-Dictate supports English, Russian and Tatar. On Android 13 or later, choose Settings → Apps → Dictate → Language. Earlier versions follow the device language. On desktop, select the interface language in Dictate settings. This choice is independent of the speech model.
-
-Enable the Dictate accessibility service to detect the focused editor and insert text. The floating button appears only in editable, non-password fields. Leaving the field during recording cancels capture. Tap the floating button to record and tap again to finish. Uncheck “Tap to start and stop” to use press-and-hold. Adjust size and transparency in the same card. You can record and copy text in Dictate without Accessibility.
-
-Open **Speech models** on the home screen or in Settings. Download Russian (46 MB) or US English (41 MB) from [Vosk](https://alphacephei.com/vosk/models). The first installed model becomes active. You can switch languages or remove models here. Downloads run in the background with progress in the app and, if allowed, in a notification. Dictation then runs offline on the device.
-
-With JDK 17 and Android SDK 35 installed, run `cd android` and `./gradlew :app:assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
-
-For an optimized release with R8 and resource shrinking, run `./gradlew :app:assembleRelease -PsplitApks=true` in `android/`. The `app/build/outputs/apk/release/` directory will contain a universal APK and one per CPU architecture. Sign the desired APK before installing it.
-
-For the desktop HTTP server and build paths see [Architecture](ARCHITECTURE.md).
-
-## 🎯 Choosing a model
-
-| | GigaAM ONNX | GigaAM PyTorch | Whisper large-v3-turbo |
-|---|---|---|---|
-| Language | Russian | Russian | Multilingual |
-| Device | CPU | CPU or CUDA | CPU or CUDA |
-
-Start with ONNX for Russian. For other languages use Whisper and set `DICTATE_LANG`, e.g. `en`.
-
-Opening Settings or changing the selection checks the installed model for updates in the background. Results are cached for 15 minutes. When an update is available, choose Update and then Save. The previous revision stays on disk. Set `HF_HUB_OFFLINE=1` to skip update checks.
-
----
-
-## ▶️ Usage
-
-Hold the hotkey, speak a phrase and release.
-
-**Reconfigure:**
-- `python dictate.py --rebind`  — change the hotkey
-- `python dictate.py --remodel` — switch the model
-
----
-
-## ⚙️ GPU / CPU
-
-Whisper uses NVIDIA when available. Pass `--gpu` to enable CUDA for GigaAM PyTorch. Set `DICTATE_FORCE_CPU=1` to force CPU.
-
-Dictate checks local files before downloading a model. Windows, Linux and macOS can share a model directory via `DICTATE_MODELS`. Point it to the folder containing `hub` and `gigaam-v3-sherpa`. For example, in WSL use `export DICTATE_MODELS="/mnt/c/Users/<user>/AppData/Local/Dictate/models"`. Use only trusted directories because GigaAM PyTorch includes Python code. Existing Hugging Face caches are also checked. CPU and GPU share weights within each backend.
-
----
-
-## 🧽 Hallucination filter
-
-Whisper sometimes hallucinates phrases like "Thanks for watching" on silence. `hallucinations.txt` strips them from the output:
-
-- `some phrase`   — exact match
-- `~subscribe`    — substring
-- `^thanks.*`     — regex
-- `# comment`     — comment
-
----
-
-## 📝 Notes
-
-- Windows runs without elevation. Hotkeys may fail in elevated applications.
-- Linux needs X11, GTK 3, WebKitGTK 4.1, PortAudio and Python venv support. External links use `xdg-open`. Global shortcuts may not work under Wayland. For Debian install `libportaudio2 python3-venv python3-dev build-essential linux-libc-dev` before first launch.
-- 📋 On Windows, dictation inserts text directly. If focus changes during recognition, copy the transcript from history. Linux and macOS restore text or images after pasting.
-
----
-
-## 📄 License
-
-Apache-2.0 — see [LICENSE](./LICENSE).
+[Setup and builds](docs/setup.md) · [All releases](https://github.com/CRaFT4ik/dictate/releases) · [Apache 2.0](LICENSE)
