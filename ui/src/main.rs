@@ -566,7 +566,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     #[cfg(target_os = "macos")]
-                    if cmd["action"] == "restart" && state["permission"] == "pasteRestart" {
+                    if cmd["action"] == "restart"
+                        && (state["event"] == "fatal" || state["permission"] == "pasteRestart")
+                    {
                         match macos::relaunch() {
                             Ok(()) => {
                                 stop_worker(&mut worker);

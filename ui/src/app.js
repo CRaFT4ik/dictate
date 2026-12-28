@@ -392,7 +392,7 @@ function render() {
   const alert = message || state.shortcutError || state.permission;
   $("alert").hidden = !alert;
   $("alert").querySelector("span").textContent = alert ? t(alert) : "";
-  permissionAction($("alert"), alert, busy);
+  permissionAction($("alert"), state.event === "fatal" ? "fatal" : alert, busy);
   if ($("prefs").open) showAccessNotice();
   $("retry").hidden = mode !== "error" || !state.models;
   $("dismiss").hidden = mode === "error" || !message;
@@ -695,6 +695,7 @@ function permissionAction(notice, reason, busy) {
     pastePermission: "requestAccess",
     micPermission: "openMicrophone",
     pasteRestart: "restart",
+    fatal: "restart",
   }[reason];
   button.hidden = !isMac || !action;
   if (button.hidden) return;
@@ -812,7 +813,7 @@ window.receive = (data) => {
   } else if (data.event === "restartFailed") {
     const notice = $("prefs").open ? $("shortcutNotice") : $("alert");
     notice.querySelector("span").textContent = t("restartFailed");
-    notice.querySelector(".permissionAction").hidden = true;
+    notice.querySelector(".permissionAction").disabled = false;
   } else if (data.event === "settings") {
     send("settingsShown");
     $("settings").click();
@@ -833,7 +834,13 @@ window.receive = (data) => {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => ($("toast").hidden = true), 1700);
   } else if (data.event === "fatal") {
-    state = { mode: "error", message: data.message, config: {}, history: [] };
+    if (isMac) {
+      // A dead worker cannot handle the open form. Expose the restart action.
+      $("prefs").close();
+      $("confirm").close();
+    }
+    state = { event: "fatal", mode: "error", message: data.message || t("error"),
+      config: { locale: languages[lang] }, history: [] };
     render();
   } else if (data.event === "state") {
     if (data.mode !== "recording") peak = 0;
