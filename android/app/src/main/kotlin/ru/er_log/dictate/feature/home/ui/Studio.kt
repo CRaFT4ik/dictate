@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +68,16 @@ internal fun Studio(
         val fade = Brush.verticalGradient(listOf(Color(0x4994DFC9), Color.Transparent), endY = size.height * 0.8f)
         onDrawBehind { drawRect(background); drawPath(dots, fade) }
     }) {
-        VoiceRibbon(level, live, busy, Modifier.fillMaxWidth().height(135.dp))
+        val config = LocalConfiguration.current
+        val compact = config.screenWidthDp < 360 || config.fontScale > 1.15f
+        Box(Modifier.fillMaxWidth()) {
+            VoiceRibbon(level, live, busy, Modifier.fillMaxWidth().height(135.dp))
+            if (compact) {
+                Box(Modifier.align(Alignment.TopEnd).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Timer(capture)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             RecordButton(live, busy, studio, label, onAction)
@@ -89,7 +99,7 @@ internal fun Studio(
                     Icon(Icons.Default.Close, stringResource(R.string.recording_cancel), tint = Color.White)
                 }
             }
-            Timer(capture)
+            if (!compact) Timer(capture)
         }
     }
 }

@@ -13,6 +13,8 @@ import ru.er_log.dictate.core.models.MODEL_SCREEN
 import ru.er_log.dictate.feature.models.ModelsScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -46,7 +48,13 @@ class MainActivity : ComponentActivity() {
         enableOverlay = savedInstanceState == null && intent.action == OverlayTileService.OPEN_OVERLAY
         showModels = savedInstanceState == null && intent.action == MODEL_SCREEN
         setContent {
-            DictateTheme {
+            val dark = isSystemInDarkTheme()
+            SideEffect {
+                val bars = WindowCompat.getInsetsController(window, window.decorView)
+                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightNavigationBars = !dark
+            }
+            DictateTheme(darkTheme = dark) {
                 val navController = rememberNavController()
                 val openModels: () -> Unit = {
                     navController.navigate("models") { launchSingleTop = true }
