@@ -55,7 +55,7 @@
     <string name="overlay_title">Floating button</string>
     <string name="overlay_access">Allow display over other apps</string>
     <string name="auto_paste">Automatic paste</string>
-    <string name="auto_paste_hint">Enable accessibility to insert into the focused field</string>
+    <string name="auto_paste_hint">Without Accessibility, dictated text goes to the clipboard. Enable access to insert it at the cursor.</string>
     <string name="history">Recent phrases</string>
     <string name="history_hint">Your dictations appear here until the app process closes.</string>
     <string name="clear_history">Clear recent phrases?</string>
@@ -73,4 +73,10 @@
     <string name="app_info">App info</string>
     <string name="open_manually">Open Android settings manually</string>
     <string name="overlay_picker">Choose Dictate in the list of apps</string>
+    <string name="overlay_toggle">Tap to start and stop</string>
+    <string name="overlay_tap_hint">Tap once to record, again to stop. Drag to move.</string>
+    <string name="overlay_size">Size</string>
+    <string name="overlay_transparency">Transparency</string>
+    <string name="overlay_notification">Floating microphone is available</string>
+    <string name="configure_access">Set up automatic paste</string>
 </resources>

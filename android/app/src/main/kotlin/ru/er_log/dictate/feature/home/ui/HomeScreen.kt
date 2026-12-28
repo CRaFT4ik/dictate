@@ -27,6 +27,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
+import ru.er_log.dictate.core.prefs.SettingsStore
+import ru.er_log.dictate.core.prefs.OverlayPreferences
 import ru.er_log.dictate.core.theme.Coral
 import ru.er_log.dictate.core.transcribe.*
 import ru.er_log.dictate.feature.models.ModelShortcut
@@ -37,6 +39,7 @@ import ru.er_log.dictate.feature.permissions.ui.PermissionsCard
 @Composable
 fun HomeScreen(onModels: () -> Unit, viewModel: HomeViewModel = koinViewModel(), onNavigateToSettings: () -> Unit) {
     val context = LocalContext.current
+    val overlay by koinInject<SettingsStore>().overlay.collectAsStateWithLifecycle(OverlayPreferences())
     val session = koinInject<DictationSession>()
     val capture by session.capture.collectAsStateWithLifecycle()
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
@@ -100,7 +103,7 @@ fun HomeScreen(onModels: () -> Unit, viewModel: HomeViewModel = koinViewModel(),
                 }
             }, onCancel = { session.finish(Source.Studio, discard = true) })
             ModelShortcut(onModels)
-            PermissionsCard(state.permissionsState, state.overlayEnabled, onToggle = {
+            PermissionsCard(state.permissionsState, state.overlayEnabled, overlay.tapToToggle, onToggle = {
                 when {
                     state.overlayEnabled -> viewModel.setOverlayEnabled(false, context)
                     state.permissionsState.statuses[Permission.Overlay] != PermissionStatus.GRANTED ->

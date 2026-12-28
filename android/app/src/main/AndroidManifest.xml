@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
+        android:localeConfig="@xml/locales_config"
         android:name=".DictateApp"
         android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"

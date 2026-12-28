@@ -49,7 +49,7 @@
     <string name="overlay_title">Плавающая кнопка</string>
     <string name="overlay_access">Разрешите показ поверх окон</string>
     <string name="auto_paste">Автовставка</string>
-    <string name="auto_paste_hint">Для вставки в поле ввода включите спец. возможности</string>
+    <string name="auto_paste_hint">Пока текст попадает в буфер обмена. Разрешите доступ в разделе «Специальные возможности», чтобы вставлять фразы по месту курсора.</string>
     <string name="history">Недавние фразы</string>
     <string name="history_hint">Здесь появятся ваши диктовки. Они хранятся в памяти до завершения приложения.</string>
     <string name="clear_history">Очистить недавние фразы?</string>
@@ -70,4 +70,10 @@
     <string name="app_info">О приложении</string>
     <string name="open_manually">Откройте настройки Android вручную</string>
     <string name="overlay_picker">Выберите Dictate в списке приложений</string>
+    <string name="overlay_toggle">Запись по нажатию</string>
+    <string name="overlay_tap_hint">Нажмите для записи, ещё раз — для остановки. Перетащите для перемещения.</string>
+    <string name="overlay_size">Размер</string>
+    <string name="overlay_transparency">Прозрачность</string>
+    <string name="overlay_notification">Плавающий микрофон доступен</string>
+    <string name="configure_access">Настроить вставку</string>
 </resources>

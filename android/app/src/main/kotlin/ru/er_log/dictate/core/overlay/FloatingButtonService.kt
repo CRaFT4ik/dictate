@@ -1,6 +1,11 @@
 package ru.er_log.dictate.core.overlay
 
 import android.Manifest
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.mutableStateOf
+import kotlin.math.roundToInt
+import ru.er_log.dictate.core.prefs.SettingsStore
 import android.app.*
 import android.content.Context
 import android.content.Intent
@@ -23,6 +28,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import org.koin.android.ext.android.inject
 import ru.er_log.dictate.MainActivity
 import ru.er_log.dictate.R
@@ -35,6 +41,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
     private val saved = SavedStateRegistryController.create(this)
     override val savedStateRegistry get() = saved.savedStateRegistry
     private val position: OverlayPositionStore by inject()
+    private val settings: SettingsStore by inject()
     private val session: DictationSession by inject()
     private lateinit var manager: WindowManager
     private lateinit var params: WindowManager.LayoutParams
@@ -55,12 +62,16 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                 createDisplayContext(display).createWindowContext(type, null)
             } else this
             manager = window.getSystemService(WINDOW_SERVICE) as WindowManager
-            val size = (60 * density).toInt()
+            val size = WindowManager.LayoutParams.WRAP_CONTENT
             params = WindowManager.LayoutParams(size, size, type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
                 gravity = Gravity.TOP or Gravity.START
             }
             lifecycleScope.launch {
+                val style = mutableStateOf(settings.overlay.first())
+                val diameter = Animatable(style.value.sizeDp * density)
+                params.width = diameter.value.roundToInt()
+                params.height = params.width
                 val savedPosition = position.position.catch { Journal.event("Position read failed", it); emit(null) }.first()
                 try {
                     params.x = savedPosition?.let { (it.first * density).toInt() } ?: Int.MAX_VALUE
@@ -69,12 +80,26 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     val view = ComposeView(window).apply {
                         setViewTreeLifecycleOwner(this@FloatingButtonService)
                         setViewTreeSavedStateRegistryOwner(this@FloatingButtonService)
-                        setContent { OverlayButton(session, ::move, ::savePosition) }
+                        setContent { OverlayButton(session, style.value, ::move, ::savePosition) }
                     }
                     manager.addView(view, params)
                     button = view
                     running.value = true
                     Journal.event("Overlay attached")
+                    settings.overlay.collectLatest { next ->
+                        style.value = next
+                        diameter.animateTo(next.sizeDp * density, spring(.9f, 450f)) {
+                            val sizePx = value.roundToInt()
+                            if (sizePx != params.width) {
+                                val offset = params.width / 2 - sizePx / 2
+                                params.width = sizePx
+                                params.height = sizePx
+                                move(offset, offset)
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: RuntimeException) { fail(e) }
             }
         } catch (e: RuntimeException) { fail(e) }
@@ -143,7 +168,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.overlay_hint))
+            .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.overlay_notification))
             .setContentIntent(open).setOngoing(true).build()
     }
 

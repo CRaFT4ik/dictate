@@ -1,6 +1,11 @@
 package ru.er_log.dictate.core.overlay
 
 import android.view.MotionEvent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import ru.er_log.dictate.core.prefs.OverlayPreferences
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,13 +36,15 @@ import kotlin.math.roundToInt
 private class Gesture {
     var x = 0f
     var y = 0f
+    var tap = true
+    var started = false
     var dragging = false
     var hold: Job? = null
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun OverlayButton(session: DictationSession, move: (Int, Int) -> Unit, save: () -> Unit) {
+internal fun OverlayButton(session: DictationSession, style: OverlayPreferences, move: (Int, Int) -> Unit, save: () -> Unit) {
     val gesture = remember { Gesture() }
     val slop = LocalViewConfiguration.current.touchSlop
     val scope = rememberCoroutineScope()
@@ -51,7 +58,21 @@ internal fun OverlayButton(session: DictationSession, move: (Int, Int) -> Unit, 
         pressed -> .8f
         else -> 1f
     }, spring(.53f, 530f), label = "Hold microphone")
-    Box(Modifier.fillMaxSize().pointerInteropFilter { event ->
+    val opacity by animateFloatAsState(
+        if (pressed || active || capture?.processing == true) 1f else style.opacity,
+        tween(160), label = "Overlay opacity")
+    fun toggle() {
+        when (session.capture.value?.source) {
+            null -> session.start(Source.Overlay)
+            Source.Overlay -> session.finish(Source.Overlay)
+            else -> Unit
+        }
+    }
+    DisposableEffect(Unit) { onDispose { gesture.hold?.cancel() } }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity }.semantics {
+        role = Role.Button
+        onClick { toggle(); true }
+    }.pointerInteropFilter { event ->
         with(gesture) {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -59,12 +80,22 @@ internal fun OverlayButton(session: DictationSession, move: (Int, Int) -> Unit, 
                     x = event.rawX
                     y = event.rawY
                     dragging = false
-                    hold = scope.launch { delay(210); session.start(Source.Overlay) }
+                    // Freeze the mode for the whole gesture. A running toggle
+                    // recording must still stop if the user switches to hold.
+                    tap = style.tapToToggle || active
+                    started = false
+                    hold = if (tap || session.capture.value != null) null else scope.launch {
+                        delay(210)
+                        if (session.capture.value == null) {
+                            session.start(Source.Overlay)
+                            started = session.capture.value?.source == Source.Overlay
+                        }
+                    }
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - x
                     val dy = event.rawY - y
-                    if (!dragging && hold?.isActive == true && hypot(dx, dy) > slop) {
+                    if (!dragging && !started && hypot(dx, dy) > slop) {
                         hold?.cancel()
                         pressed = false
                         dragging = true
@@ -78,26 +109,36 @@ internal fun OverlayButton(session: DictationSession, move: (Int, Int) -> Unit, 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     pressed = false
                     hold?.cancel()
-                    if (dragging) save()
-                    else session.finish(Source.Overlay, discard = event.actionMasked == MotionEvent.ACTION_CANCEL)
+                    val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
+                    when {
+                        dragging -> save()
+                        started -> session.finish(Source.Overlay, discard = cancelled)
+                        tap && !cancelled -> toggle()
+                    }
+                    started = false
                 }
             }
         }
         true
     }.padding(2.dp).background(Color(0xF5123834), CircleShape), contentAlignment = Alignment.Center) {
         if (capture?.processing == true) {
-            CircularProgressIndicator(Modifier.size(28.dp), color = tint, strokeWidth = 3.dp)
+            CircularProgressIndicator(Modifier.fillMaxSize(.5f), color = tint, strokeWidth = 3.dp)
         } else {
             if (active) {
                 val level by session.level.collectAsState()
                 val pulse by animateFloatAsState(level, spring(.8f, 850f), label = "Speech level")
-                Box(Modifier.size(54.dp).graphicsLayer {
+                Box(Modifier.fillMaxSize(.96f).graphicsLayer {
                     scaleX = .79f + .21f * pulse
                     scaleY = scaleX
                 }.background(tint.copy(alpha = 0.3f), CircleShape))
             }
-            Box(Modifier.size(38.dp).graphicsLayer { scaleX = scale; scaleY = scale }.background(tint, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_mic), stringResource(R.string.overlay_hint), tint = Color(0xFF103B34))
+            Box(Modifier.fillMaxSize(.68f).graphicsLayer { scaleX = scale; scaleY = scale }.background(tint, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(painterResource(if (active) R.drawable.ic_stop else R.drawable.ic_mic),
+                    stringResource(when {
+                        active -> R.string.dictate_stop
+                        style.tapToToggle -> R.string.overlay_tap_hint
+                        else -> R.string.overlay_hint
+                    }), Modifier.fillMaxSize(.62f), tint = Color(0xFF103B34))
             }
         }
     }

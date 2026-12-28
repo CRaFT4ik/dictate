@@ -26,6 +26,7 @@ import ru.er_log.dictate.feature.models.ModelShortcut
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinViewModel(), onBack: () -> Unit) {
+    val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val clipboard by viewModel.clipboardOnPaste.collectAsStateWithLifecycle()
     val vibrate by viewModel.vibrateOnRecord.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
@@ -41,6 +42,12 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ModelShortcut(onModels)
+            overlay?.let {
+                Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
+                    border = BorderStroke(1.dp, colors.outlineVariant)) {
+                    OverlayControls(it, viewModel::setOverlay)
+                }
+            }
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
                 border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Column {
