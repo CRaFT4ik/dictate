@@ -1,0 +1,59 @@
+name: Client checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/checks/**', '.github/workflows/check-clients.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth xdotool libwebkit2gtk-4.1-0 libportaudio2 python3-venv
+      - name: Launch the released client in X11
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -p Dictate-linux.tar.gz -p SHA256SUMS.txt
+          grep ' Dictate-linux.tar.gz$' SHA256SUMS.txt | sha256sum -c
+          tar xzf Dictate-linux.tar.gz
+          ldd Dictate/dictate-ui | tee deps.txt
+          if grep -q 'not found' deps.txt; then exit 1; fi
+          xvfb-run -a bash .github/checks/linux.sh
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy copykitten sounddevice keyboard mouse
+      - name: Check shortcut down/up and Unicode insertion into a focused Win32 Edit
+        run: python -X utf8 .github/checks/windows.py
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise the native AppKit buttons on the main thread
+        working-directory: ui
+        run: |
+          mkdir -p examples
+          cp ../.github/checks/mac_buttons.rs examples/
+          cargo run --locked --example mac_buttons
