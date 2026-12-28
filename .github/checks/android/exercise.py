@@ -260,13 +260,16 @@ try:
     d(text="Open Settings").must_wait()
     d.press("back")
     time.sleep(.8)
-    with motion("navigation"):
-        check_navigation()
     models()
     with motion("speech"):
         speech()
     overlay()
     report()
+    d.press("home")
+    sh("am force-stop " + PACKAGE)
+    open_app()
+    with motion("navigation"):
+        check_navigation()
 finally:
     shot("last")
     (EVIDENCE / "ui.xml").write_text(d.dump_hierarchy())

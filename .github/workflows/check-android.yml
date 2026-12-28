@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   emulator:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +32,7 @@ jobs:
         run: |
           sudo chown "$USER" /dev/kvm
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils xvfb libgl1-mesa-dri > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-35;default;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
           # Keep the emulator binary stable across hosted runner image updates.
           cd "$RUNNER_TEMP"
@@ -65,7 +65,8 @@ jobs:
           export QEMU_PA_SOURCE=voice.monitor
           pactl --server="$QEMU_PA_SERVER" info | grep "Default Source"
           adb start-server
-          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu swiftshader_indirect -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          export LIBGL_ALWAYS_SOFTWARE=1 ANDROID_EMULATOR_USE_SYSTEM_LIBS=1
+          nohup xvfb-run -a emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu host -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$RUNNER_TEMP/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
