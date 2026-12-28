@@ -4,12 +4,10 @@ import os
 from pathlib import Path
 import subprocess
 import time
-import wave
 
 from google.protobuf.empty_pb2 import Empty
 import grpc
 import uiautomator2 as u2
-import emulator_controller_pb2 as api
 import emulator_controller_pb2_grpc as rpc
 
 PACKAGE = "ru.er_log.dictate"
@@ -61,6 +59,11 @@ def wait(predicate, why, timeout=25):
 
 def open_app():
     sh("am start -W -n " + PACKAGE + "/.MainActivity")
+    # First-boot launcher ANRs occasionally cover the app on shared runners.
+    launcher = d(textMatches="(Quickstep|Pixel Launcher) isn.t responding")
+    wait(lambda: launcher.exists or d(text="Floating button").exists, "first frame")
+    if launcher.exists:
+        d(text="Close app").click()
     d(text="Floating button").must_wait(timeout=25)
     time.sleep(.8)
 
@@ -74,14 +77,9 @@ def edge_back(right=False):
 
 
 def inject():
-    # Send known, non-personal speech into the emulator microphone, not directly to Vosk.
-    with wave.open("speech.wav") as wav:
-        assert wav.getnchannels() == 1 and wav.getsampwidth() == 2
-        fmt = api.AudioFormat(samplingRate=wav.getframerate(), format=api.AudioFormat.AUD_FMT_S16)
-        def packets():
-            while chunk := wav.readframes(320):
-                yield api.AudioPacket(format=fmt, audio=chunk)
-        controller.injectAudio(packets(), timeout=20)
+    # The runner has a dedicated virtual microphone fed only by this test sample.
+    subprocess.run(["paplay", "--device=voice", "--volume=115000", "speech.wav"],
+                   timeout=18, check=True)
 
 
 def check_navigation():
@@ -158,9 +156,11 @@ def speech():
     sh("svc data disable")
     time.sleep(2)
     wait(lambda: d.shell("ip route get 1.1.1.1").exit_code != 0, "offline routing")
+    subprocess.run(["adb", "-s", "emulator-5554", "emu", "avd", "hostmicon"], check=True)
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")
+    subprocess.run(["pactl", "list", "short", "source-outputs"], check=True)
     inject()
     d(description="Stop recording").click()
     time.sleep(3)
@@ -261,9 +261,9 @@ try:
     d(text="Open Settings").must_wait()
     d.press("back")
     time.sleep(.8)
-    models()
     with motion("navigation"):
         check_navigation()
+    models()
     with motion("speech"):
         speech()
     overlay()
