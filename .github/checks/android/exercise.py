@@ -62,7 +62,8 @@ def check_navigation():
     d(text="Share diagnostic log").must_wait()
     w, h = d.window_size()
     for start, end in [(1, w - 2), (w - 2, 1)]:
-        d.swipe(start, h // 2, end, h // 2, .5)
+        sh(f"input swipe {start} {h // 2} {end} {h // 2} 500")
+        time.sleep(.8)
         d(text="Floating button").must_wait()
         d(description="Settings").click()
         d(text="Share diagnostic log").must_wait()
@@ -111,7 +112,7 @@ def speech():
     sh("svc wifi disable")
     sh("svc data disable")
     time.sleep(2)
-    assert "VALIDATED" not in sh("dumpsys connectivity | grep 'Active default network' || true")
+    wait(lambda: d.shell("ip route get 1.1.1.1").exit_code != 0, "offline routing")
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")

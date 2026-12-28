@@ -47,7 +47,7 @@ jobs:
           fi
           emulator -list-avds | grep -Fx dictate-test
           adb start-server
-          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu swiftshader_indirect -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$ANDROID_HOME/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
@@ -58,6 +58,9 @@ jobs:
             sleep 2
           done
           adb shell getprop sys.boot_completed | grep -q 1 || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell wm size 720x1600
+          adb shell wm density 300
+          adb shell settings put system screen_off_timeout 1800000
           adb shell input keyevent 82
           adb install -g Dictate-android.apk
           bash .github/checks/android/editor.sh
@@ -68,6 +71,7 @@ jobs:
       - name: Stop and remove the test device
         if: always()
         run: |
+          tail -30 "$RUNNER_TEMP/emulator.log" || true
           timeout 10 adb -s emulator-5554 emu kill || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n dictate-test || true
       - uses: actions/upload-artifact@v4
