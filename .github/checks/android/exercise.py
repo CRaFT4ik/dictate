@@ -165,7 +165,10 @@ def speech():
     d(description="Stop recording").click()
     time.sleep(3)
     d.swipe(.5, .82, .5, .22, .45)
-    wait(lambda: d(text="Copy").exists, "offline recognition", 50)
+    wait(lambda: d(description="Start dictation").exists, "decoding", 50)
+    if not d(text="Copy").exists:
+        d.swipe(.5, .82, .5, .22, .45)
+    d(text="Copy").must_wait()
     shot("history")
     d(text="Copy").click()
     wait(lambda: "zero" in controller.getClipboard(Empty(), timeout=4).text.lower(), "clipboard")
@@ -259,11 +262,11 @@ try:
     d.press("back")
     time.sleep(.8)
     models()
+    with motion("navigation"):
+        check_navigation()
     with motion("speech"):
         speech()
     overlay()
-    with motion("navigation"):
-        check_navigation()
     report()
 finally:
     shot("last")

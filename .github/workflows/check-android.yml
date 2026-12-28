@@ -31,6 +31,8 @@ jobs:
       - name: Start an isolated Android 15 emulator
         run: |
           sudo chown "$USER" /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-35;default;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
           # Keep the emulator binary stable across hosted runner image updates.
           cd "$RUNNER_TEMP"
@@ -53,6 +55,11 @@ jobs:
           fi
           sed -i -E "s/^hw.lcd.width *=.*/hw.lcd.width=720/;s/^hw.lcd.height *=.*/hw.lcd.height=1600/;s/^hw.lcd.density *=.*/hw.lcd.density=300/" "$ANDROID_AVD_HOME/dictate-test.avd/config.ini"
           emulator -list-avds | grep -Fx dictate-test
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=voice rate=48000
+          pactl set-default-source voice.monitor
+          pactl get-default-source | grep -Fx voice.monitor
+          export QEMU_AUDIO_DRV=pa PULSE_SOURCE=voice.monitor
           adb start-server
           nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu swiftshader_indirect -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
@@ -81,6 +88,7 @@ jobs:
           sudo dmesg | grep -Ei "qemu|killed process|oom-kill" | tail -8 || true
           tail -30 "$RUNNER_TEMP/emulator.log" || true
           timeout 10 adb -s emulator-5554 emu kill || true
+          pulseaudio --kill || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n dictate-test || true
       - uses: actions/upload-artifact@v4
         if: always()
