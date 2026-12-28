@@ -3,6 +3,8 @@ package ru.er_log.dictate.core.models
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+internal const val SAMPLE_RATE = 16_000
+
 // Silence closes a sentence, not the input session. Keep the surrounding
 // speech available to the decoder and cap long gaps to one pause.
 internal class SpeechWindow {
@@ -93,7 +95,7 @@ internal fun punctuate(
 ): String {
     val raw = text.trim()
     if (raw.isEmpty() || (pauses.isEmpty() && !trailingPause)) return raw
-    val cuts = sortedSetOf<Int>()
+    val cuts = mutableSetOf<Int>()
     if (pauses.isNotEmpty() && tokens.size == times.size) {
         val decoded = tokens.joinToString("").replace('▁', ' ')
         if (decoded.trim() == raw) {
@@ -116,7 +118,7 @@ internal fun punctuate(
     if (cuts.isEmpty()) return raw
     return buildString {
         var start = 0
-        for (end in cuts + raw.length) {
+        for (end in (cuts + raw.length).sorted()) {
             val part = raw.substring(start, end).trim()
             start = end
             if (part.isEmpty()) continue

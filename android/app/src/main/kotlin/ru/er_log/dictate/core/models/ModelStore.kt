@@ -78,7 +78,7 @@ internal class ModelStore(context: Context) {
         val active = state.value.active ?: return@withLock null
         val model = loaded ?: run {
             val start = SystemClock.elapsedRealtime()
-            SpeechEngine.load(active, File(root, active.id)).also {
+            loadSpeechEngine(active, File(root, active.id)).also {
                 loaded = it
                 Journal.event("Decoder ready ${active.name} in ${SystemClock.elapsedRealtime() - start} ms")
             }

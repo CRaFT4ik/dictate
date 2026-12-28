@@ -1,48 +1,37 @@
 package ru.er_log.dictate.core.models
 
-import com.k2fsa.sherpa.onnx.*
-import java.io.File
+import kotlin.time.TimeSource
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal const val SAMPLE_RATE = 16_000
-
 internal interface SpeechEngine : AutoCloseable {
     suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String
-
-    companion object {
-        fun load(model: SpeechModel, dir: File): SpeechEngine = when (model) {
-            SpeechModel.RU -> RussianEngine(dir)
-            SpeechModel.EN -> EnglishEngine(dir)
-        }
-    }
 }
 
-private class EnglishEngine(dir: File) : SpeechEngine {
-    // Measured offset of FastConformer token emission relative to the waveform.
+internal class Hypothesis(val text: String, val tokens: Array<String>, val timestamps: FloatArray)
+
+internal interface AudioStream {
+    fun acceptWaveform(samples: FloatArray, rate: Int)
+    fun inputFinished()
+    fun ready(): Boolean
+    fun decode()
+    fun result(): Hypothesis
+    fun release()
+}
+
+internal abstract class StreamingSpeech : SpeechEngine {
+    protected abstract fun createStream(): AudioStream
     private val tokenLatency = .4f
-    private val recognizer = OnlineRecognizer(null, OnlineRecognizerConfig().apply {
-        enableEndpoint = false
-        modelConfig = OnlineModelConfig().apply {
-            numThreads = 2
-            tokens = dir.resolve("tokens.txt").path
-            transducer = OnlineTransducerModelConfig().apply {
-                encoder = dir.resolve("encoder.int8.onnx").path
-                decoder = dir.resolve("decoder.int8.onnx").path
-                joiner = dir.resolve("joiner.int8.onnx").path
-            }
-        }
-    })
 
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val window = SpeechWindow()
         val finished = mutableListOf<String>()
-        var stream: OnlineStream? = null
+        var stream: AudioStream? = null
         var hypothesis = ""
 
         suspend fun decode(block: FloatArray?, final: Boolean) {
-            val current = stream ?: recognizer.createStream().also { stream = it }
+            val current = stream ?: createStream().also { stream = it }
             // After a pause the old stream is final. Replay the bounded context
             // once on resume, without publishing incomplete replay results.
             if (block != null) current.acceptWaveform(block, SAMPLE_RATE)
@@ -51,13 +40,13 @@ private class EnglishEngine(dir: File) : SpeechEngine {
                 current.inputFinished()
             }
             var changed = false
-            while (recognizer.isReady(current)) {
+            while (current.ready()) {
                 currentCoroutineContext().ensureActive()
-                recognizer.decode(current)
+                current.decode()
                 changed = true
             }
             if (final || (changed && preview != null)) {
-                val result = recognizer.getResult(current)
+                val result = current.result()
                 if (!final && window.waitingForContinuation(result.timestamps, tokenLatency)) return
                 // The streaming model emits tokens with a chunk of right context.
                 hypothesis = window.transcript(result.text, result.tokens, result.timestamps, latency = tokenLatency)
@@ -99,23 +88,10 @@ private class EnglishEngine(dir: File) : SpeechEngine {
         }
     }
 
-    override fun close() = recognizer.release()
 }
 
-// GigaAM is a phrase model. Decode completed phrases on pauses while capture continues.
-private class RussianEngine(dir: File) : SpeechEngine {
-    private val recognizer = OfflineRecognizer(null, OfflineRecognizerConfig().apply {
-        modelConfig = OfflineModelConfig().apply {
-            numThreads = 2
-            modelType = "nemo_transducer"
-            tokens = dir.resolve("tokens.txt").path
-            transducer = OfflineTransducerModelConfig().apply {
-                encoder = dir.resolve("encoder.int8.onnx").path
-                decoder = dir.resolve("decoder.onnx").path
-                joiner = dir.resolve("joiner.onnx").path
-            }
-        }
-    })
+internal abstract class PhraseSpeech : SpeechEngine {
+    protected abstract fun infer(samples: FloatArray): Hypothesis
 
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val phrases = mutableListOf<String>()
@@ -126,17 +102,10 @@ private class RussianEngine(dir: File) : SpeechEngine {
 
         fun decode() {
             if (!window.hasSpeech || window.size == decodedSize) return
-            val stream = recognizer.createStream()
-            try {
-                stream.acceptWaveform(window.audio(), SAMPLE_RATE)
-                recognizer.decode(stream)
-                val result = recognizer.getResult(stream)
-                hypothesis = window.transcript(result.text, result.tokens, result.timestamps)
-                decodedSize = window.size
-                if (hypothesis.isNotBlank()) preview?.invoke((phrases + hypothesis).joinToString(" "))
-            } finally {
-                stream.release()
-            }
+            val result = infer(window.audio())
+            hypothesis = window.transcript(result.text, result.tokens, result.timestamps)
+            decodedSize = window.size
+            if (hypothesis.isNotBlank()) preview?.invoke((phrases + hypothesis).joinToString(" "))
         }
 
         fun flush() {
@@ -162,9 +131,9 @@ private class RussianEngine(dir: File) : SpeechEngine {
             if (window.paused || (preview != null && window.size >= previewAfter && window.speaking)) {
                 // Refine the whole hypothesis, replacing the preview. Commit it
                 // only at the context limit or when the user stops recording.
-                val start = System.nanoTime()
+                val start = TimeSource.Monotonic.markNow()
                 decode()
-                val elapsed = (System.nanoTime() - start) / 1e9
+                val elapsed = start.elapsedNow().inWholeNanoseconds / 1e9
                 previewAfter = window.size + (SAMPLE_RATE * maxOf(2.0, elapsed * 6)).toInt()
             }
         }
@@ -172,5 +141,4 @@ private class RussianEngine(dir: File) : SpeechEngine {
         return phrases.joinToString(" ")
     }
 
-    override fun close() = recognizer.release()
 }

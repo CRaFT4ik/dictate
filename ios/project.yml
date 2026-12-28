@@ -1,0 +1,87 @@
+name: Dictate
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: en
+settings:
+  base:
+    DICTATE_ID: io.github.craft4ik.dictate
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_ENTITLEMENTS: Shared/Dictate.entitlements
+    DEVELOPMENT_TEAM: "$(DICTATE_TEAM)"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  Dictate:
+    type: application
+    platform: iOS
+    sources: [App, Shared, Generated, Assets.xcassets]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(DICTATE_ID)"
+        SWIFT_OBJC_BRIDGING_HEADER: App/Archive.h
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/../mobile/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: "$(inherited) -framework DictateKit -lc++ -lbz2 -lz -framework Accelerate -framework CoreML"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: build/Info.plist
+      properties:
+        DictateID: "$(DICTATE_ID)"
+        CFBundleDisplayName: Dictate
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSMicrophoneUsageDescription: Dictate uses the microphone for offline dictation.
+        CADisableMinimumFrameDurationOnPhone: true
+        UIBackgroundModes: [audio]
+        UILaunchScreen: {}
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: dictate
+            UIApplicationShortcutItemIconType: UIApplicationShortcutIconTypeAudio
+            UIApplicationShortcutItemTitle: Dictate
+    preBuildScripts:
+      - name: Build Compose Multiplatform
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          android/gradlew -p mobile embedAndSignAppleFrameworkForXcode
+    dependencies:
+      - target: DictateKeyboard
+        embed: true
+      - framework: Vendor/sherpa-onnx.xcframework
+        embed: false
+      - framework: Vendor/ios-onnxruntime/onnxruntime.xcframework
+        embed: false
+  DictateKeyboard:
+    type: app-extension
+    platform: iOS
+    sources: [Keyboard, Shared, Generated]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: "$(DICTATE_ID).keyboard"
+      APPLICATION_EXTENSION_API_ONLY: YES
+      SKIP_INSTALL: YES
+    info:
+      path: build/Keyboard.plist
+      properties:
+        DictateID: "$(DICTATE_ID)"
+        CFBundleDisplayName: Dictate
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).Keyboard"
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+schemes:
+  Dictate:
+    build:
+      targets:
+        Dictate: all
+    run:
+      config: Debug
+    archive:
+      config: Release

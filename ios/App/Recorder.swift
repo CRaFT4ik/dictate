@@ -1,0 +1,173 @@
+import AVFoundation
+import UIKit
+import DictateKit
+
+final class Recorder {
+    private let engine = AVAudioEngine()
+    private let audio = AVAudioSession.sharedInstance()
+    private var generation = UUID()
+    private var session = UUID().uuidString
+    private var timer: Timer?
+    private var request: String?
+    private var standbyUntil: Date?
+    private var task = UIBackgroundTaskIdentifier.invalid
+    private var converting = false
+    private var armed = false
+    private var startTime = Date()
+    private var result: Session.Snapshot?
+    private var lastBeat = Date.distantPast
+    private weak var client: MobileClient?
+
+    func begin(_ client: MobileClient) -> Bool {
+        self.client = client
+        guard !converting else { return false }
+        if !engine.isRunning {
+            guard UIApplication.shared.applicationState != .background else { return false }
+            session = UUID().uuidString
+            do {
+                try audio.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetooth, .defaultToSpeaker])
+                try audio.setActive(true)
+                try startEngine()
+            } catch {
+                Journal.write("Audio start failed: \(error)")
+                shutdown()
+                return false
+            }
+        }
+        standbyUntil = nil
+        request = nil
+        result = nil
+        startTime = Date()
+        captureStart = mach_absolute_time()
+        armed = true
+        if UserDefaults.standard.string(forKey: "settings_vibrate_on_record") != "false" {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        publish("recording")
+        if timer == nil {
+            timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
+        }
+        return true
+    }
+
+    private func startEngine() throws {
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0,
+              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
+              let converter = AVAudioConverter(from: format, to: mono) else { throw CocoaError(.featureUnsupported) }
+        let epoch = generation
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, time in
+            let count = AVAudioFrameCount(ceil(Double(buffer.frameLength) * 16000 / format.sampleRate)) + 32
+            guard let output = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: count) else { return }
+            var consumed = false
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, flag in
+                if consumed { flag.pointee = .noDataNow; return nil }
+                consumed = true
+                flag.pointee = .haveData
+                return buffer
+            }
+            if status == .error {
+                DispatchQueue.main.async { if self?.generation == epoch { self?.interrupt() } }
+                return
+            }
+            guard output.frameLength > 0, let samples = output.floatChannelData?[0] else { return }
+            let data = Data(bytes: samples, count: Int(output.frameLength) * MemoryLayout<Float>.size)
+            let stamp = time.hostTime
+            DispatchQueue.main.async {
+                guard let self, self.armed, self.generation == epoch, let client = self.client,
+                      stamp == 0 || stamp >= self.captureStart else { return }
+                AppleSpeechKt.feed(client: client, bytes: data)
+            }
+        }
+        installed = true
+        try engine.start()
+    }
+
+    private var captureStart: UInt64 = 0
+    private var installed = false
+    func end() {
+        armed = false
+        converting = true
+        task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.interrupt() }
+        if request == nil || UserDefaults.standard.string(forKey: "standby") != "true" { closeEngine() }
+        publish("processing")
+    }
+
+    func finish(_ text: String) {
+        converting = false
+        if let request, !text.isEmpty {
+            result = Session.Snapshot(session: session, state: "result", time: Date(), request: request, text: text)
+            Session.send(result, key: "snapshot")
+        } else {
+            Session.store?.removeObject(forKey: "snapshot")
+        }
+        if engine.isRunning && result != nil {
+            standbyUntil = Date().addingTimeInterval(60)
+        } else {
+            closeEngine()
+        }
+        self.request = nil
+        if result == nil { shutdown() }
+        if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+    }
+
+    private func publish(_ state: String) {
+        lastBeat = Date()
+        Session.send(Session.Snapshot(session: session, state: state, time: lastBeat), key: "snapshot")
+    }
+
+    private func tick() {
+        if let result {
+            if Session.store?.string(forKey: "received") == result.request || Date().timeIntervalSince(result.time) > 10 {
+                self.result = nil
+                Session.store?.removeObject(forKey: "snapshot")
+                if standbyUntil == nil { shutdown() } else { publish("standby") }
+            }
+            return
+        }
+        if let until = standbyUntil, until < Date() { shutdown(); return }
+        if armed && Date().timeIntervalSince(startTime) > 1800 { client?.stop(); return }
+        if Date().timeIntervalSince(lastBeat) > 0.8 {
+            publish(armed ? "recording" : (converting ? "processing" : "standby"))
+        }
+        guard let command = Session.read(Session.Command.self, key: "command"),
+              command.session == session, abs(command.time.timeIntervalSinceNow) < 3 else { return }
+        Session.store?.removeObject(forKey: "command")
+        switch command.action {
+        case "stop" where armed:
+            request = command.request
+            client?.stop()
+        case "start" where standbyUntil != nil: client?.start()
+        case "close" where standbyUntil != nil: shutdown()
+        default: break
+        }
+    }
+
+    func interrupt() {
+        if armed || converting { client?.interrupted() }
+        shutdown()
+    }
+
+    func closeStandby() {
+        if standbyUntil != nil { shutdown() }
+    }
+
+    private func closeEngine() {
+        generation = UUID()
+        engine.stop()
+        if installed { engine.inputNode.removeTap(onBus: 0); installed = false }
+        try? audio.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func shutdown() {
+        closeEngine()
+        armed = false
+        standbyUntil = nil
+        result = nil
+        timer?.invalidate()
+        timer = nil
+        Session.store?.removeObject(forKey: "snapshot")
+    }
+}

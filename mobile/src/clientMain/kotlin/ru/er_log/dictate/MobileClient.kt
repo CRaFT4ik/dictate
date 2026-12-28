@@ -1,0 +1,195 @@
+package ru.er_log.dictate
+
+import androidx.compose.runtime.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import ru.er_log.dictate.core.models.*
+import kotlin.math.sqrt
+
+interface MobilePlatform {
+    fun localized(key: String): String
+    fun preference(key: String): String?
+    fun save(key: String, value: String)
+    fun requestMicrophone()
+    fun beginAudio(): Boolean
+    fun endAudio()
+    fun complete(text: String)
+    fun copyText(text: String)
+    fun download(asset: ModelAsset)
+    fun cancelDownload(id: String)
+    fun removeModel(id: String): Boolean
+    fun openSettings()
+    fun shareLog()
+    fun visit(url: String)
+    fun checkUpdates()
+    fun recordStats(words: Int, seconds: Double)
+    fun report(message: String)
+}
+
+class ModelAsset internal constructor(model: SpeechModel) {
+    val id = model.id
+    val url = model.url
+    val files = model.files.toList()
+    val sha256 = model.sha256
+    val bytes = model.archiveBytes
+    val disk = model.diskBytes
+    val language = model.language
+}
+
+internal data class Installation(
+    val path: String? = null,
+    val progress: Int? = null,
+    val failure: String? = null,
+)
+
+class Day(val label: String, val words: Int, val phrases: Int, val seconds: Double)
+internal enum class Stage { Idle, Recording, Decoding }
+
+class MobileClient internal constructor(
+    internal val platform: MobilePlatform,
+    private val load: (SpeechModel, String) -> SpeechEngine,
+    private val scope: CoroutineScope = MainScope(),
+    private val worker: CoroutineDispatcher = Dispatchers.Default,
+) {
+    val assets = SpeechModel.entries.map(::ModelAsset)
+    internal val installations = mutableStateMapOf<SpeechModel, Installation>()
+    private var preferred by mutableStateOf(platform.preference("model"))
+    internal val active get() = SpeechModel.entries.filter { installations[it]?.path != null }
+        .let { ready -> ready.find { it.id == preferred } ?: ready.firstOrNull() }
+    internal val pending get() = installations.any { it.value.progress != null }
+    internal var microphone by mutableStateOf(false)
+    internal var keyboard by mutableStateOf(false)
+    internal var reduceMotion by mutableStateOf(false)
+    internal var days by mutableStateOf(emptyList<Day>())
+    internal var update by mutableStateOf("")
+    internal var updateLink by mutableStateOf("")
+    internal var notice by mutableStateOf("")
+    internal val history = mutableStateListOf<String>()
+    internal var preview by mutableStateOf("")
+    internal var stage by mutableStateOf(Stage.Idle)
+        private set
+    internal val level = MutableStateFlow(0f)
+    internal var elapsed by mutableStateOf(0)
+    private var input: Channel<FloatArray>? = null
+    private var recognition: Job? = null
+    private var sampleCount = 0L
+    val recording get() = stage == Stage.Recording
+    internal fun t(key: String) = platform.localized(key)
+
+    fun refresh(granted: Boolean, keyboardReady: Boolean, reduced: Boolean, stats: List<Day>) {
+        microphone = granted
+        keyboard = keyboardReady
+        reduceMotion = reduced
+        days = stats
+    }
+
+    fun versionStatus(message: String, link: String) {
+        update = message
+        updateLink = link
+    }
+
+    fun installation(id: String, path: String?, percent: Int, failure: String?) {
+        val model = SpeechModel.entries.find { it.id == id } ?: return
+        installations[model] = Installation(path, percent.takeIf { it >= 0 }, failure)
+    }
+
+    internal fun select(model: SpeechModel) {
+        preferred = model.id
+        platform.save("model", model.id)
+    }
+
+    internal fun fetch(model: SpeechModel) {
+        select(model)
+        installations[model] = Installation(progress = 0)
+        platform.download(assets[model.ordinal])
+    }
+
+    internal fun remove(model: SpeechModel) {
+        if (stage != Stage.Idle) return
+        if (platform.removeModel(model.id)) installations.remove(model)
+        else notice = t("model_delete_error")
+    }
+
+    fun start() {
+        if (stage != Stage.Idle) return
+        val model = active ?: run {
+            notice = t(if (pending) "model_loading" else "model_required")
+            return
+        }
+        if (!microphone) return platform.requestMicrophone()
+        val path = installations[model]?.path ?: return
+        if (!platform.beginAudio()) {
+            notice = t("mic_failed")
+            return
+        }
+        val channel = Channel<FloatArray>(384)
+        input = channel
+        sampleCount = 0
+        elapsed = 0
+        stage = Stage.Recording
+        recognition = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var finalText = ""
+            try {
+                val text = withContext(worker) {
+                    load(model, path).use { engine ->
+                        engine.recognize(channel) { partial ->
+                            scope.launch {
+                                if (input === channel) preview = partial
+                            }
+                        }
+                    }
+                }
+                if (text.isBlank()) notice = t("toast_no_speech") else {
+                    history.add(0, text)
+                    if (history.size > 30) history.removeAt(30)
+                    platform.recordStats(text.trim().split(Regex("\\s+")).size, sampleCount.toDouble() / SAMPLE_RATE)
+                    finalText = text
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                platform.report("Recognition: " + failure.stackTraceToString())
+                notice = t("toast_recognition_error")
+            } finally {
+                if (input === channel) {
+                    if (recording) platform.endAudio()
+                    input = null
+                    channel.cancel()
+                    stage = Stage.Idle
+                    level.value = 0f
+                    elapsed = 0
+                    preview = ""
+                    platform.complete(finalText)
+                }
+            }
+        }
+    }
+
+    // Audio arrives in order on the main queue. A slow decoder must never
+    // cause unbounded PCM retention or silently omit part of a phrase.
+    internal fun audio(samples: FloatArray) {
+        if (!recording || samples.isEmpty()) return
+        if (input?.trySend(samples)?.isSuccess != true) return interrupted()
+        sampleCount += samples.size
+        elapsed = (sampleCount * 10 / SAMPLE_RATE).toInt()
+        level.value = (sqrt(samples.sumOf { (it * it).toDouble() } / samples.size) * 12).toFloat().coerceIn(0f, 1f)
+    }
+
+    fun stop() {
+        if (!recording) return
+        stage = Stage.Decoding
+        platform.endAudio()
+        input?.close()
+    }
+
+    fun cancel() {
+        if (recording) stop()
+        recognition?.cancel()
+    }
+
+    fun interrupted() {
+        cancel()
+        notice = t("mic_failed")
+    }
+}

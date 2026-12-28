@@ -1,0 +1,34 @@
+package = dictate.sherpa
+headers = sherpa-onnx/c-api/c-api.h
+headerFilter = sherpa-onnx/c-api/c-api.h
+
+---
+static inline const SherpaOnnxOnlineRecognizer *createEnglish(
+    const char *encoder, const char *decoder, const char *joiner, const char *tokens) {
+    SherpaOnnxOnlineRecognizerConfig c = {0};
+    c.feat_config.sample_rate = 16000;
+    c.feat_config.feature_dim = 80;
+    c.model_config.transducer.encoder = encoder;
+    c.model_config.transducer.decoder = decoder;
+    c.model_config.transducer.joiner = joiner;
+    c.model_config.tokens = tokens;
+    c.model_config.num_threads = 2;
+    c.model_config.provider = "cpu";
+    c.decoding_method = "greedy_search";
+    return SherpaOnnxCreateOnlineRecognizer(&c);
+}
+static inline const SherpaOnnxOfflineRecognizer *createRussian(
+    const char *encoder, const char *decoder, const char *joiner, const char *tokens) {
+    SherpaOnnxOfflineRecognizerConfig c = {0};
+    c.feat_config.sample_rate = 16000;
+    c.feat_config.feature_dim = 80;
+    c.model_config.transducer.encoder = encoder;
+    c.model_config.transducer.decoder = decoder;
+    c.model_config.transducer.joiner = joiner;
+    c.model_config.tokens = tokens;
+    c.model_config.num_threads = 2;
+    c.model_config.provider = "cpu";
+    c.model_config.model_type = "nemo_transducer";
+    c.decoding_method = "greedy_search";
+    return SherpaOnnxCreateOfflineRecognizer(&c);
+}

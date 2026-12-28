@@ -1,6 +1,5 @@
 package ru.er_log.dictate.feature.home.ui
 
-import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -15,13 +14,12 @@ import kotlin.math.*
 
 /** Same layered ribbon, gradient, phase and attack/release envelope as ui/src/app.js. */
 @Composable
-internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier) {
+internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier, animate: Boolean) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mesh = remember { Ribbon() }
-    LaunchedEffect(lifecycle, live, busy) {
+    LaunchedEffect(lifecycle, live, busy, animate) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
-            val animate = ValueAnimator.areAnimatorsEnabled()
             do {
                 withFrameMillis { now ->
                     if (last == 0L || now > last) {

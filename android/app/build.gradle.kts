@@ -17,6 +17,7 @@ val licenseAssets by tasks.registering(Sync::class) {
 tasks.named("preBuild") { dependsOn(licenseAssets) }
 
 android {
+    sourceSets.getByName("main").java.srcDir("../../mobile/src/commonMain/kotlin")
     sourceSets.getByName("main").assets.srcDir(licenseDir)
 
     namespace = "ru.er_log.dictate"

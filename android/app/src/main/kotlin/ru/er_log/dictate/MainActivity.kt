@@ -19,11 +19,6 @@ import android.content.Intent
 import ru.er_log.dictate.core.overlay.FloatingButtonService
 import ru.er_log.dictate.core.tile.OverlayTileService
 import androidx.compose.runtime.*
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.scaleIn
 import ru.er_log.dictate.core.models.MODEL_SCREEN
 import ru.er_log.dictate.feature.models.ModelsScreen
 import androidx.activity.ComponentActivity
@@ -31,9 +26,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
 import androidx.activity.compose.setContent
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
 import ru.er_log.dictate.core.theme.DictateTheme
 import ru.er_log.dictate.feature.home.ui.HomeScreen
 import ru.er_log.dictate.feature.settings.ui.SettingsScreen
@@ -108,45 +100,14 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightNavigationBars = !dark
             }
             DictateTheme(darkTheme = dark) {
-                val navController = rememberNavController()
-                val openModels: () -> Unit = {
-                    navController.navigate("models") { launchSingleTop = true }
-                }
-                LaunchedEffect(showModels) {
-                    if (showModels) {
-                        openModels()
-                        showModels = false
-                    }
-                }
-                // NavHost seeks these transitions as the system back gesture advances or cancels.
-                NavHost(
-                    navController = navController,
-                    startDestination = firstRoute,
-                    popEnterTransition = {
-                        slideInHorizontally(tween(320)) { -it / 5 } +
-                            scaleIn(initialScale = 0.94f, animationSpec = tween(320))
-                    },
-                    popExitTransition = {
-                        slideOutHorizontally(tween(320)) { it } + fadeOut(tween(320))
-                    },
-                ) {
-                    composable("setup") {
-                        SetupScreen(openModels) {
-                            setup.edit().putBoolean("complete", true).apply()
-                            navController.navigate("home") { popUpTo("setup") { inclusive = true } }
-                        }
-                    }
-                    composable("home") {
-                        HomeScreen(onNavigateToSettings = { navController.navigate("settings") })
-                    }
-                    composable("models") {
-                        val fromSetup = remember { navController.previousBackStackEntry?.destination?.route == "setup" }
-                        ModelsScreen(fromSetup) { navController.popBackStack() }
-                    }
-                    composable("settings") {
-                        SettingsScreen(onModels = openModels, onBack = { navController.popBackStack() })
-                    }
-                }
+                DictateNavigation(
+                    firstRoute, showModels, modelsOpened = { showModels = false },
+                    finishSetup = { setup.edit().putBoolean("complete", true).apply() },
+                    setup = { open, done -> SetupScreen(open, done) },
+                    home = { HomeScreen(onNavigateToSettings = it) },
+                    models = { fromSetup, back -> ModelsScreen(fromSetup, back) },
+                    settings = { open, back -> SettingsScreen(onModels = open, onBack = back) },
+                )
             }
         }
     }
