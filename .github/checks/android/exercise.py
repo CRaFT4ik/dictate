@@ -1,4 +1,4 @@
-"""Black-box checks against the published universal APK on a disposable Android 15 emulator."""
+"""Black-box checks against the published universal APK on a disposable Android 14 emulator."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -156,17 +156,29 @@ def models():
     print("Model installation, switching and deletion verified")
 
 
+def probe():
+    sh("am start -W -n test.dictate.editor/.Editor --ez probe true")
+    time.sleep(2)
+    inject()
+    d(text="Probe done").must_wait(timeout=20)
+    raw = subprocess.check_output(["adb", "-s", "emulator-5554", "exec-out",
+        "run-as", "test.dictate.editor", "cat", "files/probe.raw"])
+    import audioop
+    print("Probe RMS", [audioop.rms(raw[i:i+32000], 2) for i in range(0, len(raw), 32000)])
+    d.press("back")
+
+
 def speech():
     sh("svc wifi disable")
     sh("svc data disable")
     time.sleep(2)
     wait(lambda: d.shell("ip route get 1.1.1.1").exit_code != 0, "offline routing")
-    print(sh("getprop | grep -Ei 'audio|microphone'"))
+    print(sh("cat /proc/asound/cards"))
     subprocess.run(["pactl", "list", "short", "sources"])
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")
-    subprocess.run(["pactl", "list", "source-outputs"], check=True)
+
     print(sh("dumpsys audio | grep -iE 'silenced|recording config|ru.er_log.dictate' | tail -15"))
     inject()
     d(description="Stop recording").click()
@@ -236,6 +248,7 @@ def report():
 
 try:
     sh("logcat -c")
+    probe()
     open_app()
     d(text="Automatic paste").must_wait()
     time.sleep(1)

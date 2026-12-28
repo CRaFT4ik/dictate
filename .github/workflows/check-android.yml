@@ -28,12 +28,12 @@ jobs:
         run: |
           gh release download -p Dictate-android.apk -p SHA256SUMS.txt
           grep ' Dictate-android.apk$' SHA256SUMS.txt | sha256sum -c
-      - name: Start an isolated Android 15 emulator
+      - name: Start an isolated Android 14 emulator
         run: |
           sudo chown "$USER" /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y -qq pulseaudio pulseaudio-utils xvfb libxcb-cursor0 libxkbcommon-x11-0 libgl1-mesa-dri > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-35;default;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-34;default;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
           # Keep the emulator binary stable across hosted runner image updates.
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 https://dl.google.com/android/repository/emulator-linux_x64-12414864.zip -o emulator.zip
@@ -45,7 +45,7 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-35;default;x86_64' --device pixel_6 -p "$ANDROID_AVD_HOME/dictate-test.avd"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-34;default;x86_64' --device pixel_6 -p "$ANDROID_AVD_HOME/dictate-test.avd"
           export PATH="$RUNNER_TEMP/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
