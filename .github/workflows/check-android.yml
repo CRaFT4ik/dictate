@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Published Dictate build tag (defaults to the latest release)
+        description: Published build tag, blank for latest, or checkout to test this branch with an ephemeral key
         type: string
         required: false
       record_speech:
@@ -16,7 +16,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +28,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Build this checkout with R8 and an emulator-only key
+        if: inputs.release_tag == 'checkout'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          android/gradlew -p android :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+            -PdictateVersionCode=2000000000 --no-daemon
+          key="$RUNNER_TEMP/emulator-key.p12"
+          trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -storepass android -alias test -keyalg RSA -dname CN=Emulator
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$key" --ks-pass pass:android \
+            --out Dictate-android.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Fetch and verify the published APK
+        if: inputs.release_tag != 'checkout'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
