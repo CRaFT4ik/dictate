@@ -14,6 +14,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Journal.start()
+        Session.clear()
         _ = models
         refresh()
         let window = UIWindow(frame: UIScreen.main.bounds)
@@ -72,22 +73,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         if AVAudioSession.sharedInstance().recordPermission == .denied { openSettings(); return }
         AVAudioSession.sharedInstance().requestRecordPermission { _ in DispatchQueue.main.async { self.refresh() } }
     }
-    func beginAudio() -> Bool {
-        #if DEBUG && targetEnvironment(simulator)
-        if SimulatorCheck.enabled { return true }
-        #endif
-        return recorder.begin(client)
-    }
-    func endAudio() {
-        #if DEBUG && targetEnvironment(simulator)
-        if SimulatorCheck.enabled { return }
-        #endif
-        recorder.end()
-    }
+    func beginAudio() -> Bool { recorder.begin(client) }
+    func endAudio() { recorder.end() }
     func complete(text: String) {
-        #if DEBUG && targetEnvironment(simulator)
-        if SimulatorCheck.enabled { SimulatorCheck.finish(text); return }
-        #endif
         if !text.isEmpty && preference(key: "settings_clipboard_on_paste") == "true" { writeClipboard(text: text) }
         recorder.finish(text)
     }

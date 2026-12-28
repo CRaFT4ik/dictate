@@ -32,7 +32,7 @@ check_voice() {
   done
   xcrun simctl io "$udid" screenshot "build/$expected.png"
   cat "$docs/result.txt"
-  grep -iq "$expected" "$docs/result.txt"
+  grep -iq "^Note: .*$expected" "$docs/result.txt"
   xcrun simctl terminate "$udid" "$id"
   rm "$docs/result.txt" "$docs/sample.wav" "$docs/model.bz2"
 }

@@ -8,7 +8,7 @@ final class Keyboard: UIInputViewController {
     private let close = UIButton(type: .system)
     private var timer: Timer?
     private var snapshot: Session.Snapshot?
-    private var pending: (request: String, document: UUID, before: String?, after: String?)?
+    private var insertion = Insertion()
     private var layout = 0
     private var upper = false
     private var holding = false
@@ -77,27 +77,27 @@ final class Keyboard: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         if holding { up() }
-        pending = nil
+        insertion.cancel()
         timer?.invalidate()
         timer = nil
     }
 
+    private var target: Insertion.Target {
+        let proxy = textDocumentProxy
+        return Insertion.Target(document: proxy.documentIdentifier, before: proxy.documentContextBeforeInput,
+                                after: proxy.documentContextAfterInput, selection: proxy.selectedText)
+    }
+
     private func refresh() {
-        let current = hasFullAccess ? Session.read(Session.Snapshot.self, key: "snapshot") : nil
-        snapshot = current.flatMap { abs($0.time.timeIntervalSinceNow) < ($0.state == "result" ? 10 : 3) ? $0 : nil }
-        if let result = snapshot, result.state == "result", let p = pending, result.request == p.request {
-            pending = nil
-            Session.store?.set(p.request, forKey: "received")
-            Session.store?.removeObject(forKey: "snapshot")
-            let proxy = textDocumentProxy
-            if let text = result.text, proxy.documentIdentifier == p.document,
-               proxy.documentContextBeforeInput == p.before, proxy.documentContextAfterInput == p.after {
-                proxy.insertText(text + " ")
-            }
+        snapshot = hasFullAccess ? Session.current() : nil
+        if let result = snapshot, result.state == "result",
+           let text = insertion.consume(result, target: target) {
+            textDocumentProxy.insertText(text)
         }
         let state = snapshot?.state ?? (hasFullAccess ? "idle" : "access")
         guard state != lastState else { return }
         lastState = state
+        if state == "idle" || state == "access" { insertion.cancel() }
         let live = state == "recording"
         let ready = state == "standby"
         close.isHidden = !ready
@@ -114,12 +114,11 @@ final class Keyboard: UIInputViewController {
 
     private func command(_ action: String) {
         guard let session = snapshot?.session else { return }
-        let id = UUID().uuidString
         if action == "stop" {
-            let proxy = textDocumentProxy
-            pending = (id, proxy.documentIdentifier, proxy.documentContextBeforeInput, proxy.documentContextAfterInput)
+            insertion.stop(session: session, target: target)
+        } else {
+            Session.enqueue(Session.Command(session: session, request: UUID().uuidString, action: action, time: Date()))
         }
-        Session.send(Session.Command(session: session, request: id, action: action, time: Date()), key: "command")
     }
 
     @objc private func closeSession() { command("close") }

@@ -8,6 +8,7 @@ final class Recorder {
     private var generation = UUID()
     private var session = UUID().uuidString
     private var timer: Timer?
+    private var receiver = Session.Receiver()
     private var request: String?
     private var standbyUntil: Date?
     private var task = UIBackgroundTaskIdentifier.invalid
@@ -21,8 +22,13 @@ final class Recorder {
     func begin(_ client: MobileClient) -> Bool {
         self.client = client
         guard !converting else { return false }
-        if result != nil { finishBackgroundTask() }
-        if !engine.isRunning {
+        if result != nil { finishBackgroundTask(); Session.clear() }
+        #if DEBUG && targetEnvironment(simulator)
+        let needsMicrophone = !SimulatorCheck.enabled
+        #else
+        let needsMicrophone = true
+        #endif
+        if !engine.isRunning && needsMicrophone {
             guard UIApplication.shared.applicationState != .background else { return false }
             session = UUID().uuidString
             do {
@@ -100,10 +106,11 @@ final class Recorder {
     func finish(_ text: String) {
         converting = false
         if let request, !text.isEmpty {
-            result = Session.Snapshot(session: session, state: "result", time: Date(), request: request, text: text)
-            Session.send(result, key: "snapshot")
+            let reply = Session.Snapshot(session: session, state: "result", time: Date(), request: request, text: text)
+            result = reply
+            Session.publish(reply)
         } else {
-            Session.store?.removeObject(forKey: "snapshot")
+            Session.clear()
         }
         if engine.isRunning && result != nil {
             standbyUntil = Date().addingTimeInterval(60)
@@ -122,7 +129,7 @@ final class Recorder {
 
     private func publish(_ state: String) {
         lastBeat = Date()
-        Session.send(Session.Snapshot(session: session, state: state, time: lastBeat), key: "snapshot")
+        Session.publish(Session.Snapshot(session: session, state: state, time: lastBeat))
     }
 
     private func tick() {
@@ -130,7 +137,7 @@ final class Recorder {
             if Session.store?.string(forKey: "received") == result.request || Date().timeIntervalSince(result.time) > 10 {
                 self.result = nil
                 finishBackgroundTask()
-                Session.store?.removeObject(forKey: "snapshot")
+                Session.clear()
                 if standbyUntil == nil { shutdown() } else { publish("standby") }
             }
             return
@@ -140,16 +147,15 @@ final class Recorder {
         if Date().timeIntervalSince(lastBeat) > 0.8 {
             publish(armed ? "recording" : (converting ? "processing" : "standby"))
         }
-        guard let command = Session.read(Session.Command.self, key: "command"),
-              command.session == session, abs(command.time.timeIntervalSinceNow) < 3 else { return }
-        Session.store?.removeObject(forKey: "command")
-        switch command.action {
-        case "stop" where armed:
-            request = command.request
-            client?.stop()
-        case "start" where standbyUntil != nil: client?.start()
-        case "close" where standbyUntil != nil: shutdown()
-        default: break
+        for command in receiver.take(for: session) {
+            switch command.action {
+            case "stop" where armed:
+                request = command.request
+                client?.stop()
+            case "start" where standbyUntil != nil: client?.start()
+            case "close" where standbyUntil != nil: shutdown()
+            default: break
+            }
         }
     }
 
@@ -179,6 +185,6 @@ final class Recorder {
         finishBackgroundTask()
         timer?.invalidate()
         timer = nil
-        Session.store?.removeObject(forKey: "snapshot")
+        Session.clear()
     }
 }
