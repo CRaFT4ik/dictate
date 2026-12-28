@@ -31,14 +31,20 @@ jobs:
       - name: Start an isolated Android 15 emulator
         run: |
           sudo chown "$USER" /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platform-tools' 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          # Keep the emulator binary stable across hosted runner image updates.
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://dl.google.com/android/repository/emulator-linux_x64-12414864.zip -o emulator.zip
+          echo "03f3265250613cd697129f7633ca6f4815dd5ce4c94db845284d1a2a95732aad  emulator.zip" | sha256sum -c
+          unzip -q emulator.zip
+          rm emulator.zip
       - name: Boot the test device
         run: |
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6 -p "$ANDROID_AVD_HOME/dictate-test.avd"
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          export PATH="$RUNNER_TEMP/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           apksigner verify --print-certs Dictate-android.apk
@@ -50,7 +56,7 @@ jobs:
           nohup emulator -avd dictate-test -port 5554 -no-window -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu swiftshader_indirect -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
-          python -m grpc_tools.protoc -I "$ANDROID_HOME/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
+          python -m grpc_tools.protoc -I "$RUNNER_TEMP/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
           curl -fsSL --retry 3 https://raw.githubusercontent.com/alphacep/vosk-api/master/python/example/test.wav -o speech.wav
           for attempt in {1..100}; do
             kill -0 "$emulator_pid" 2>/dev/null || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
@@ -73,6 +79,7 @@ jobs:
       - name: Stop and remove the test device
         if: always()
         run: |
+          sudo dmesg | grep -Ei "qemu|killed process|oom-kill" | tail -8 || true
           tail -30 "$RUNNER_TEMP/emulator.log" || true
           timeout 10 adb -s emulator-5554 emu kill || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n dictate-test || true
