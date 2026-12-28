@@ -30,14 +30,45 @@ fn main() {
         assert!(!native.isVisible() && !native.isMiniaturized());
         window.set_visible(true);
         assert!(native.isVisible());
-        let red = native.standardWindowButton(NSWindowButton::CloseButton).unwrap();
-        assert!(red.isEnabled());
     }
-    for choice in [1, 2] {
-        defaults.setInteger_forKey(choice, &key);
-        let action = macos::close_action(&serde_json::Value::Null);
-        assert!(matches!((choice, action), (1, macos::CloseAction::Hide) | (2, macos::CloseAction::Quit)));
-    }
-    defaults.setInteger_forKey(original, &key);
-    println!("Minimize, restore and saved close decisions passed");
+
+    use tao::event::{Event, WindowEvent};
+    use tao::event_loop::ControlFlow;
+    let mut choice = 1;
+    let mut clicked = false;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    events.run(move |event, _, flow| {
+        assert!(std::time::Instant::now() < deadline, "Missing close event");
+        *flow = ControlFlow::WaitUntil(deadline);
+        match event {
+            Event::MainEventsCleared if !clicked => {
+                defaults.setInteger_forKey(choice, &key);
+                clicked = true;
+                unsafe {
+                    let ns = &*window.ns_window().cast::<NSWindow>();
+                    let red = ns.standardWindowButton(NSWindowButton::CloseButton).unwrap();
+                    assert!(red.isEnabled());
+                    let _: () = msg_send![&*red, performClick: ns];
+                }
+            }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                match (choice, macos::close_action(&serde_json::Value::Null)) {
+                    (1, macos::CloseAction::Hide) => {
+                        window.set_visible(false);
+                        assert!(!window.is_visible());
+                        window.set_visible(true);
+                        choice = 2;
+                        clicked = false;
+                    }
+                    (2, macos::CloseAction::Quit) => {
+                        defaults.setInteger_forKey(original, &key);
+                        println!("Yellow button, restore and both red button actions passed");
+                        *flow = ControlFlow::Exit;
+                    }
+                    _ => panic!("Unexpected close action"),
+                }
+            }
+            _ => {}
+        }
+    });
 }
