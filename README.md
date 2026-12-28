@@ -29,6 +29,10 @@ By default the button appears in a focused text field when the on-screen keyboar
 
 The interface is available in English, Russian and Tatar. On Android 13 and later, choose the language in system Settings → Apps → Dictate → Language.
 
+## iPhone and iPad
+
+Start recording in Dictate, switch to a text field and stop on the Dictate keyboard to insert your phrase. Both speech models run offline. [Run in Simulator or sign for a device](docs/ios.md) with Xcode on a Mac. No App Store build is available yet.
+
 [Setup and builds](docs/setup.md) · [All releases](https://github.com/CRaFT4ik/dictate/releases)
 
 ## License
