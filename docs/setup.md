@@ -4,6 +4,15 @@
 
 Automatic releases are kept for nine months. Switching from an old debug APK to the release APK requires a one-time reinstall.
 
+## Updates from GitHub Releases
+
+Install a build with update support once. Official builds check for releases automatically. You can also check in Settings. Dismissing a suggestion hides that build on the home screen.
+
+- On Android, choose Download and then Install. WorkManager downloads the APK in the background. Android may ask you to allow installs from Dictate, confirm the update or reopen the app after replacing the full APK. Keep the existing app installed.
+- On desktop, choose Download and then Install and restart. Dictate needs write access to its installation directory and its parent. For protected locations, install the archive manually from [Releases](https://github.com/CRaFT4ik/dictate/releases). macOS may ask for permissions again after the bundle changes.
+
+Clients compare build numbers and verify size and SHA-256 against `updates.json` from GitHub Releases. Android also checks the package ID, version code and signing certificate. Source checkouts and local debug builds do not offer automatic updates.
+
 ## Quick start
 
 ```bash

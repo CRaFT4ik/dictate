@@ -61,7 +61,7 @@ def build_app(binary, dist):
         info = dict(
             CFBundleExecutable="Dictate", CFBundleName="Dictate",
             CFBundleIdentifier="io.github.craft4ik.dictate", CFBundlePackageType="APPL",
-            CFBundleVersion="1", CFBundleShortVersionString="0.1.0",
+            CFBundleVersion=os.getenv("DICTATE_BUILD", "1"), CFBundleShortVersionString="0.1.0",
             CFBundleIconFile="Dictate.icns", LSMinimumSystemVersion="13.0",
             NSHighResolutionCapable=True, LSUIElement=True,
             NSMicrophoneUsageDescription="Dictate records speech for local transcription.",

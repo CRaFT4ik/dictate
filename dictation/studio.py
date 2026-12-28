@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 
-from . import autostart, model_updates, network
+from . import app_updates, autostart, model_updates, network
 from .settings import CONFIG_FILE, DICTATE_HOME, FS, HALLUC_FILE
 
 LIMIT = 100
@@ -190,6 +190,7 @@ class Session:
         self.message = ""
         self.started = 0
         self.load_phase = None
+        self.app_updates = app_updates.AppUpdates()
         self.update_results = queue.SimpleQueue()
         self.updates = {}
         self.refresh_models = set()
@@ -212,6 +213,7 @@ class Session:
             playing=self.playing,
             buffering=self.buffering,
             models=self.d.MODELS,
+            appUpdate=self.app_updates.info(),
             message=self.message,
             started=self.started,
             byKey=getattr(self, "by_key", False),
@@ -559,6 +561,8 @@ class Session:
             emit("tested", message=str(exc))
 
     def start(self, hotkey):
+        if self.app_updates.status == "preparing" or self.app_updates.helper:
+            return
         self.stop_audio()
         self.by_key = hotkey
         self.started = int(time.time() * 1000)
@@ -662,6 +666,11 @@ class Session:
 
     def command(self, cmd):
         action = cmd.get("action")
+        if action == "appUpdate":
+            if self.mode not in ("recording", "processing", "loading") and not self.testing:
+                self.app_updates.action(cmd.get("operation"), self.config["proxy"])
+            emit("appUpdate", update=self.app_updates.info())
+            return
         if action == "shortcut" and self.native_input and not self.poll_shortcut:
             down = bool(cmd.get("down"))
             if self.paused or down == self.shortcut_down:
@@ -738,6 +747,8 @@ class Session:
             self.snapshot()
 
     def tick(self):
+        self.app_updates.poll(self.config["proxy"],
+                              self.testing or self.mode in ("recording", "processing", "loading"), emit)
         while not self.update_results.empty():
             model, proxy, status, plan = self.update_results.get_nowait()
             if proxy != self.config["proxy"] and status != "updated":

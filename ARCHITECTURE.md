@@ -41,6 +41,12 @@ WorkManager запускает отдельную задачу для каждо
 | Оптимизация | Для выпуска выполнить в android/ команду `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:assembleRelease -PsplitApks=true`. Сохранить `app/build/outputs/mapping/release/mapping.txt` для расшифровки стеков R8 именно этой сборки. Проверить запуск и распознавание в подписанных APK. |
 
 
+## Обновления приложения
+
+- В `.github/workflows/desktop.yml` один номер прогона задаёт `DICTATE_BUILD` для Rust, `versionCode = 1000 + build` для APK и поле `build` в `updates.json`. Клиенты запрашивают файл по `releases/latest/download/updates.json`, затем скачивают выбранный файл из конкретного тега. Источник доверия для метаданных и архивов — репозиторий GitHub через HTTPS.
+- В Android `core/updates` отвечает за периодическую и ручную проверку, загрузку через WorkManager, сверку подписей и сессию PackageInstaller. `feature/updates` показывает карточку. Внешнее подтверждение установки открывается из активной Activity. Установка и запись взаимно исключаются.
+- На десктопе `dictation/app_updates.py` управляет проверками и загрузкой, `app_install.py` готовит файлы рядом с приложением. Отдельный процесс ждёт закрытия канала от рабочего процесса и выполняет замену с откатом при ошибке. Проверка `.github/checks/desktop_update.py` работает с временной установкой.
+
 ## Сборка
 
 | Команда | Результат |

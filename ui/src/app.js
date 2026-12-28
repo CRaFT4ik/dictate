@@ -2,6 +2,15 @@
 const $ = (id) => document.getElementById(id);
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
 const labels = {
+  appCheck: ["Проверить обновления", "Check for updates", "Яңартуларны тикшерү"],
+  appChecking: ["Проверяем…", "Checking…", "Тикшерәбез…"],
+  appCurrent: ["Последняя версия", "Up to date", "Соңгы версия"],
+  appAvailable: ["Обновление Dictate", "Dictate update", "Dictate яңартуы"],
+  appDownload: ["Скачать", "Download", "Йөкләү"],
+  appInstall: ["Установить и перезапустить", "Install and restart", "Урнаштырырга һәм яңадан эшләтергә"],
+  appPreparing: ["Подготовка…", "Preparing…", "Әзерлибез…"],
+  appError: ["Не удалось обновить Dictate", "Update failed", "Яңартып булмады"],
+  appLater: ["Пропустить эту версию", "Skip this version", "Бу версияне үткәреп җибәрү"],
   available: ["Доступно обновление модели", "Model update available", "Модель яңартуы бар"],
   update: ["Обновить", "Update", "Яңарту"],
   updating: ["Скачиваем и проверяем обновление…", "Downloading and verifying update…", "Яңарту йөкләнә һәм тикшерелә…"],
@@ -230,6 +239,7 @@ function locale(value) {
   document.querySelectorAll("[data-tip]").forEach((el) => tip(el, t(el.dataset.tip)));
   $("query").placeholder = t("search");
   $("query").setAttribute("aria-label", t("search"));
+  renderRelease();
 }
 function element(parent, tag, txt, cls) {
   const el = document.createElement(tag);
@@ -343,7 +353,47 @@ function historyList() {
   list.scrollTop = state.history[0]?.id === lastHistory ? top : 0;
   lastHistory = state.history[0]?.id;
 }
+function renderRelease() {
+  const update = state.appUpdate;
+  const busy = ["loading", "processing", "recording"].includes(state.mode);
+  for (const id of ["release", "releaseSettings"]) {
+    const row = $(id);
+    const settings = id === "releaseSettings";
+    row.hidden = !update || (!settings && (busy || update.hidden ||
+      (!update.next && update.status !== "preparing")));
+    if (row.hidden) continue;
+    const { build, status, next, percent } = update;
+    const message = {
+      checking: t("appChecking"), current: t("appCurrent"), failed: t("appError"),
+      preparing: t("appPreparing"), downloading: t("appAvailable") + " · " + percent + "%",
+    }[status] || (next ? t("appAvailable") : "Dictate");
+    const text = message + " · Build " + (next || build);
+    if (row.dataset.status === status && row.dataset.lang === String(lang) && row.dataset.busy === String(busy)) {
+      row.firstChild.textContent = text;
+      continue;
+    }
+    Object.assign(row.dataset, { status, lang, busy });
+    row.replaceChildren();
+    element(row, "span", text);
+    const button = (operation, title) => {
+      const btn = element(row, "button", title);
+      btn.type = "button";
+      btn.disabled = busy;
+      btn.onclick = () => send("appUpdate", { operation });
+      return btn;
+    };
+    if (status === "ready") button("install", t("appInstall"));
+    else if (status === "available") button("download", t("appDownload"));
+    else if (!["checking", "preparing", "downloading"].includes(status)) {
+      button("check", t("appCheck"));
+      if (status === "failed") button("website", "GitHub");
+    }
+    if (!settings && !["downloading", "preparing"].includes(status)) tip(button("dismiss", "×"), t("appLater"));
+  }
+}
+
 function render() {
+  renderRelease();
   const { config: c, mode, models = {}, message } = state;
   document.body.dataset.mode = mode;
   const rec = mode === "recording",
@@ -392,7 +442,7 @@ function render() {
   const alert = message || state.shortcutError || state.permission;
   $("alert").hidden = !alert;
   $("alert").querySelector("span").textContent = alert ? t(alert) : "";
-  permissionAction($("alert"), state.event === "fatal" ? "fatal" : alert, busy);
+  permissionAction($("alert"), state.event === "fatal" && alert !== "micPermission" ? "fatal" : alert, busy);
   if ($("prefs").open) showAccessNotice();
   $("retry").hidden = mode !== "error" || !state.models;
   $("dismiss").hidden = mode === "error" || !message;
@@ -799,7 +849,10 @@ if (isMac) {
   }, 1500);
 }
 window.receive = (data) => {
-  if (data.event === "autostart") {
+  if (data.event === "appUpdate") {
+    state.appUpdate = data.update;
+    renderRelease();
+  } else if (data.event === "autostart") {
     initialAutostart = data.enabled;
     $("autostart").disabled = initialAutostart === null;
     $("autostart").checked = !!initialAutostart;

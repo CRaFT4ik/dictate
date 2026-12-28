@@ -114,6 +114,7 @@ fn worker_command() -> std::io::Result<(Command, Option<std::fs::File>)> {
 
 fn start_worker(proxy: EventLoopProxy<Message>) -> std::io::Result<Child> {
     let (mut cmd, startup_lock) = worker_command()?;
+    cmd.env("DICTATE_BUILD", option_env!("DICTATE_BUILD").unwrap_or("0"));
     cmd.arg("--worker")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
@@ -466,6 +467,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Err(reason) => paste_error = Some(reason),
                 }
             }
+            Event::UserEvent(Message::Worker(value)) if value["event"] == "quitForUpdate" => {
+                stop_worker(&mut worker);
+                *flow = ControlFlow::Exit;
+            }
             Event::UserEvent(Message::Worker(value)) => {
                 #[cfg(target_os = "macos")]
                 let value = {
@@ -517,6 +522,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         let _ = proxy.send_event(Message::Show);
                     }
+                }
+                if value["event"] == "appUpdate" && state["event"] == "state" {
+                    state["appUpdate"] = value["update"].clone();
                 }
                 deliver(&view, &value);
             }

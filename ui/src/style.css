@@ -847,3 +847,35 @@ input[type="checkbox"] {
   padding: 10px 0 16px;
   margin: 6px 0 -16px;
 }
+
+.release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 5px 12px;
+  background: #e2f4eb;
+  border-radius: 12px;
+  color: var(--green);
+  font-size: 13px;
+}
+.release span {
+  flex: 1 1 146px;
+}
+.release button {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 700;
+}
+.release button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .release:not([hidden]) {
+    animation: release-in 250ms ease-out;
+  }
+}
+@keyframes release-in {
+  from { transform: translateY(-6px); opacity: 0; }
+}
