@@ -33,7 +33,7 @@ jobs:
         with:
           cache-read-only: false
       - run: ios/scripts/prepare.sh
-      - run: android/gradlew -p mobile jvmTest
+      - run: android/gradlew -p mobile jvmTest compileKotlinIosSimulatorArm64
       - name: Build iPhone Simulator app and keyboard
         working-directory: ios
         run: |

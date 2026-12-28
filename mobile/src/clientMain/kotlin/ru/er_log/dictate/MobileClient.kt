@@ -184,8 +184,9 @@ class MobileClient internal constructor(
     }
 
     fun cancel() {
-        if (recording) stop()
+        // Closing the channel first would flush a final transcript before cancellation.
         recognition?.cancel()
+        if (recording) stop()
     }
 
     fun interrupted() {
