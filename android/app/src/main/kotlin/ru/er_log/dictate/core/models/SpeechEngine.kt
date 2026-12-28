@@ -85,6 +85,7 @@ private class RussianEngine(dir: File) : SpeechEngine {
         var used = 0
         var quiet = 0
         var voiced = 0
+        var peak = 0.0
         var previewAfter = 2 * SAMPLE_RATE
         var lastHypothesis = ""
         var previewSize = 0
@@ -112,21 +113,25 @@ private class RussianEngine(dir: File) : SpeechEngine {
             used = 0
             quiet = 0
             voiced = 0
+            peak = 0.0
             previewSize = 0
             previewAfter = 2 * SAMPLE_RATE
         }
         for (samples in audio) {
             currentCoroutineContext().ensureActive()
             if (used + samples.size > buffer.size) flush()
+            if (used == 0 && samples.all { it == 0f }) continue
             samples.copyInto(buffer, used)
             used += samples.size
             val rms = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size)
-            if (rms > .004) {
-                voiced += samples.size
-                quiet = 0
-            } else quiet += samples.size
-            // Prefer a natural boundary before the maximum utterance length.
-            if (quiet >= SAMPLE_RATE / 2 || (used > SAMPLE_RATE * 8 && quiet >= SAMPLE_RATE / 5)) {
+            // The adaptive threshold is for finding a pause in a long phrase only.
+            // A loud transient must never raise the minimum level of the next phrase.
+            if (rms > .004) voiced += samples.size
+            peak = maxOf(peak * .997, rms)
+            val longPhrase = used > SAMPLE_RATE * 8
+            val pauseLevel = if (longPhrase) (peak * .2).coerceIn(.004, .018) else .004
+            quiet = if (rms <= pauseLevel) quiet + samples.size else 0
+            if (quiet >= SAMPLE_RATE / (if (longPhrase) 5 else 2)) {
                 flush()
             } else if (preview != null && used >= previewAfter && voiced >= SAMPLE_RATE / 3 && quiet == 0) {
                 // In the studio only, refine the unfinished phrase even during continuous
