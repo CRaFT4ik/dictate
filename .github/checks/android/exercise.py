@@ -1,6 +1,8 @@
 """Black-box checks against the published universal APK on a disposable Android 14 emulator."""
 from contextlib import contextmanager
+import io
 import os
+from PIL import Image
 from pathlib import Path
 import subprocess
 import time
@@ -198,24 +200,36 @@ def speech():
 
 def overlay():
     assert "allow" in sh("appops get " + PACKAGE + " SYSTEM_ALERT_WINDOW")
+    d(text="Floating button").click()
+    wait(lambda: "FloatingButtonService" in sh("dumpsys activity services " + PACKAGE), "overlay service")
+    # UiAutomation suppresses other accessibility services. Disconnect it while
+    # exercising the real service, then use the visible button in the editor.
+    d.stop_uiautomator()
     sh("settings put secure enabled_accessibility_services " + PACKAGE + "/.core.accessibility.PasteAccessibilityService")
     sh("settings put secure accessibility_enabled 1")
-    d.press("home")
-    open_app()
-    wait(lambda: not d(text="Automatic paste").exists, "accessibility service did not start")
-    d(text="Floating button").click()
-    wait(lambda: d(descriptionStartsWith="Hold to dictate").exists, "overlay attachment")
+    time.sleep(2)
+    print(sh("dumpsys accessibility | grep -i dictate | cut -c1-180 | head -8"))
     sh("am start -W -n test.dictate.editor/.Editor")
-    editor = d(className="android.widget.EditText")
-    editor.must_wait()
-    x, y = d(descriptionStartsWith="Hold to dictate").center()
-    shot("editor")
+    time.sleep(2)
+    def capture(name):
+        png = subprocess.check_output(["adb", "-s", "emulator-5554", "exec-out", "screencap", "-p"])
+        (EVIDENCE / (name + ".png")).write_bytes(png)
+        return Image.open(io.BytesIO(png)).convert("RGB")
+    screen = capture("editor")
+    mint = [(i % screen.width, i // screen.width) for i, rgb in enumerate(screen.getdata())
+            if rgb == (129, 241, 197)]
+    assert len(mint) > 200, "missing floating microphone in the external editor"
+    x, y = [round(sum(axis) / len(mint)) for axis in zip(*mint)]
     hold = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "input", "swipe",
                              str(x), str(y), str(x), str(y), "11500"])
     time.sleep(1)
     inject()
     hold.wait(timeout=20)
-    wait(lambda: "zero" in editor.get_text(), "external insertion", 30)
+    time.sleep(15)
+    capture("paste")
+    d.start_uiautomator()
+    editor = d(className="android.widget.EditText")
+    wait(lambda: "zero" in editor.get_text(), "external insertion", 10)
     assert editor.get_text().startswith("Before ") and editor.get_text().endswith(" after")
     shot("inserted")
     print("Overlay press, recognition and external selection replacement verified")
@@ -225,7 +239,7 @@ def overlay():
     time.sleep(1)
     open_app()
     d(text="Allow microphone").must_wait()
-    assert not d(descriptionStartsWith="Hold to dictate").exists
+    assert "FloatingButtonService" not in sh("dumpsys activity services " + PACKAGE)
     print("Permission revocation verified")
 
 
