@@ -229,7 +229,6 @@ def report():
 
 try:
     sh("logcat -c")
-    sh("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural")
     open_app()
     d(text="Automatic paste").must_wait()
     time.sleep(1)
