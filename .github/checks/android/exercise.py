@@ -246,7 +246,10 @@ def overlay():
     d(description="Settings").click()
     d(text="Tap to start and stop").must_wait()
     time.sleep(.8)
-    shot("preferences")
+    controls = capture("preferences")
+    # The preview belongs inside settings. The actual window must not
+    # cover the checkbox at the position to which it was dragged.
+    assert sum(controls.getpixel(point) == (129, 241, 197) for point in moved_mint) < 50
     d(text="Tap to start and stop").click()
     d(textStartsWith="Hold to dictate").must_wait()
     for title in ["Size", "Transparency"]:
