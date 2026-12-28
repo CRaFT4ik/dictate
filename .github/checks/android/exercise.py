@@ -1,4 +1,5 @@
 """Black-box checks against the published universal APK on a disposable Android 15 emulator."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import subprocess
@@ -20,6 +21,23 @@ d = u2.connect("emulator-5554")
 assert d.shell("getprop ro.kernel.qemu").output.strip() == "1"
 d.settings["wait_timeout"] = 10
 controller = rpc.EmulatorControllerStub(grpc.insecure_channel("127.0.0.1:8554"))
+
+
+@contextmanager
+def motion(name):
+    # Only the disposable device and a public speech sample are recorded.
+    target = "/sdcard/" + name + ".mp4"
+    adb = ["adb", "-s", "emulator-5554"]
+    recorder = subprocess.Popen(adb + ["shell", "screenrecord", "--size", "432x960",
+                                      "--bit-rate", "1500000", "--time-limit", "75", target])
+    try:
+        time.sleep(1)
+        yield
+    finally:
+        if recorder.poll() is None:
+            d.shell("pkill -INT -x screenrecord")
+            recorder.wait(timeout=12)
+        subprocess.run(adb + ["pull", target, str(EVIDENCE)], check=True)
 
 
 def shot(name):
@@ -93,6 +111,12 @@ def check_navigation():
     time.sleep(2)
 
 
+def installed(label):
+    if d(text="Retry").exists:
+        raise AssertionError("WorkManager reported a model failure")
+    return d(text=label).exists
+
+
 def models():
     d(text="Speech models").click()
     download = d(textStartsWith="Download ·")
@@ -101,16 +125,17 @@ def models():
     shot("catalog")
     download[0].click()
     d(text="Cancel").must_wait()
-    wait(lambda: "speech_models" in sh("dumpsys notification --noredact"), "download notification")
+    wait(lambda: "channel=speech_models" in sh("dumpsys notification --noredact | grep NotificationRecord || true"),
+         "download notification")
     shot("downloading")
     d(text="Cancel").click()
     wait(lambda: download.count == 2, "cancel")
     print("Notification and cancellation verified")
     time.sleep(.8)
     download[1].click()
-    wait(lambda: d(text="In use").exists, "English model did not install", 180)
+    wait(lambda: installed("In use"), "English model did not install", 180)
     download[0].click()
-    wait(lambda: d(text="Use model").exists, "Russian model did not install", 180)
+    wait(lambda: installed("Use model"), "Russian model did not install", 180)
     time.sleep(.6)
     d(text="Use model").click()
     time.sleep(.7)
@@ -120,6 +145,7 @@ def models():
     time.sleep(.7)
     d(description="Delete model")[0].click()
     d(text="Delete model").must_wait()
+    time.sleep(.6)
     d(text="Delete model")[d(text="Delete model").count - 1].click()
     download.must_wait()
     d.press("back")
@@ -137,7 +163,7 @@ def speech():
     shot("recording")
     inject()
     d(description="Stop recording").click()
-    time.sleep(1)
+    time.sleep(3)
     d.swipe(.5, .82, .5, .22, .45)
     wait(lambda: d(text="Copy").exists, "offline recognition", 50)
     shot("history")
@@ -186,7 +212,7 @@ def overlay():
 
 def report():
     # Intentional crash only after checking for unexpected failures.
-    assert "FATAL EXCEPTION" not in sh("logcat -d -b crash")
+    assert PACKAGE not in sh("logcat -d -b crash")
     sh("am crash " + PACKAGE)
     time.sleep(3)
     d.press("back")
@@ -220,9 +246,11 @@ try:
     d(text="Open Settings").must_wait()
     d.press("back")
     time.sleep(.8)
-    check_navigation()
+    with motion("navigation"):
+        check_navigation()
     models()
-    speech()
+    with motion("speech"):
+        speech()
     overlay()
     report()
 finally:
