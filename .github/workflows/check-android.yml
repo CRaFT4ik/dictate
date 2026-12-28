@@ -31,8 +31,8 @@ jobs:
       - name: Start an isolated Android 15 emulator
         run: |
           sudo chmod 666 /dev/kvm
-          sdkmanager 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
-          echo no | avdmanager create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n dictate-test -k 'system-images;android-35;google_apis;x86_64' --device pixel_6
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$PATH"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -54,7 +54,7 @@ jobs:
         if: always()
         run: |
           timeout 10 adb -s emulator-5554 emu kill || true
-          avdmanager delete avd -n dictate-test || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n dictate-test || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
