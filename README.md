@@ -4,6 +4,11 @@
 
 Dictate into a chat, editor or terminal. Dictate transcribes speech on your device and inserts the text at the cursor. Once you download a model, you can work offline.
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/dictate-en.png">
+  <img src="docs/media/dictate-en.gif" alt="Hold Ctrl + Space to dictate, then release to insert the sentence into a note." width="100%">
+</picture>
+
 ## Download
 
 [Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android · universal](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)

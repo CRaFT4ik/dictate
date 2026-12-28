@@ -4,6 +4,11 @@
 
 Диктуйте прямо в чат, редактор или терминал. Dictate распознаёт речь на устройстве и вставляет текст в активное поле. После загрузки модели можно работать без интернета.
 
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/dictate-ru.png">
+  <img src="docs/media/dictate-ru.gif" alt="Удерживайте Ctrl + Space во время диктовки и отпустите клавиши, чтобы вставить фразу в заметку." width="100%">
+</picture>
+
 ## Скачать
 
 [Windows x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-windows.zip) · [macOS Apple Silicon](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-macos.zip) · [Linux x64](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-linux.tar.gz) · [Android · универсальный](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android.apk) · [Android arm64-v8a](https://github.com/CRaFT4ik/dictate/releases/latest/download/Dictate-android-arm64-v8a.apk)
