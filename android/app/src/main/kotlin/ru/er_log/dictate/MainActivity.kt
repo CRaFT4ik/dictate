@@ -101,7 +101,8 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(onNavigateToSettings = { navController.navigate("settings") })
                     }
                     composable("models") {
-                        ModelsScreen(onBack = { navController.popBackStack() })
+                        val fromSetup = remember { navController.previousBackStackEntry?.destination?.route == "setup" }
+                        ModelsScreen(fromSetup) { navController.popBackStack() }
                     }
                     composable("settings") {
                         SettingsScreen(onModels = openModels, onBack = { navController.popBackStack() })

@@ -37,7 +37,7 @@ import ru.er_log.dictate.core.transcribe.Source
 
 @Composable
 internal fun Studio(
-    capture: Capture?, level: StateFlow<Float>, hasModel: Boolean, mic: Boolean,
+    capture: Capture?, level: StateFlow<Float>, hasModel: Boolean, mic: Boolean, downloading: Boolean,
     onAction: () -> Unit, onCancel: () -> Unit,
 ) {
     val busy = capture?.processing == true
@@ -46,6 +46,7 @@ internal fun Studio(
     val label = stringResource(when {
         busy -> R.string.working
         live -> R.string.listening
+        !hasModel && downloading -> R.string.model_loading
         !hasModel -> R.string.select_language
         !mic -> R.string.allow_mic
         else -> R.string.dictate_now

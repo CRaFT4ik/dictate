@@ -54,7 +54,7 @@ Dictate supports English, Russian and Tatar. On Android 13 or later, choose Sett
 
 Enable the Dictate accessibility service to detect the focused editor and insert text. The floating button appears only in editable, non-password fields. Leaving the field during recording cancels capture. Tap the floating button to record and tap again to finish. Uncheck “Tap to start and stop” to use press-and-hold. Adjust size and transparency in the same card. You can record and copy text in Dictate without Accessibility.
 
-Complete the initial setup or defer it to Settings. The floating button starts automatically when you return from system settings with the required permissions. Disable it in Dictate settings if needed.
+Choose a language on first launch. While the model downloads, grant permissions and open the app. You can follow progress during setup, on the home screen and in Settings. The floating button starts automatically when you return from system settings with the required permissions. Disable it in Dictate settings if needed.
 
 In **Settings → Speech models**, choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.
 

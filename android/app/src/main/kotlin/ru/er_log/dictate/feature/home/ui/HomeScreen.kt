@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.*
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import ru.er_log.dictate.feature.models.DownloadCards
+import ru.er_log.dictate.feature.models.rememberModelJobs
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
 import ru.er_log.dictate.core.theme.Coral
@@ -34,6 +36,8 @@ fun HomeScreen(viewModel: PermissionsViewModel = koinViewModel(), onNavigateToSe
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val mic = state.statuses[Permission.Microphone] == PermissionStatus.GRANTED
+    val jobs = rememberModelJobs()
+    val downloading = jobs?.values?.any { !it.state.isFinished } == true
     val hasModel = library.active != null
     val access = rememberPermissionRequest(viewModel)
     LifecycleStartEffect(session) {
@@ -74,7 +78,7 @@ fun HomeScreen(viewModel: PermissionsViewModel = koinViewModel(), onNavigateToSe
                     Icon(Icons.Default.Settings, stringResource(R.string.settings_title), Modifier.size(21.dp))
                 }
             }
-            Studio(capture, session.level, hasModel, mic, onAction = {
+            Studio(capture, session.level, hasModel, mic, downloading, onAction = {
                 when {
                     capture != null -> session.finish(Source.Studio)
                     !hasModel -> onNavigateToSettings()
@@ -83,6 +87,7 @@ fun HomeScreen(viewModel: PermissionsViewModel = koinViewModel(), onNavigateToSe
                 }
             }, onCancel = { session.finish(Source.Studio, discard = true) })
             PermissionWarning(state, access)
+            DownloadCards(onNavigateToSettings, jobs)
             val preview by session.preview.collectAsStateWithLifecycle()
             if (preview.isNotBlank() && capture?.source == Source.Studio) {
                 Text(preview.takeLast(250), style = MaterialTheme.typography.bodyLarge,

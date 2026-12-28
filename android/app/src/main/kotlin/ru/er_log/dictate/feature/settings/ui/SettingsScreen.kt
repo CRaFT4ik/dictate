@@ -21,7 +21,9 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.diagnostics.Journal
+import ru.er_log.dictate.feature.models.DownloadCards
 import ru.er_log.dictate.feature.models.ModelShortcut
+import ru.er_log.dictate.feature.models.rememberModelJobs
 import ru.er_log.dictate.feature.permissions.ui.*
 import ru.er_log.dictate.core.overlay.FloatingButtonService
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -53,7 +55,9 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             PermissionWarning(status, grant)
-            ModelShortcut(onModels)
+            val jobs = rememberModelJobs()
+            ModelShortcut(onModels, downloading = jobs?.values?.any { !it.state.isFinished } == true)
+            DownloadCards(onModels, jobs)
             overlay?.let {
                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {

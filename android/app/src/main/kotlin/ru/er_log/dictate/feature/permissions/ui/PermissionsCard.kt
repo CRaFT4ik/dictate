@@ -26,6 +26,8 @@ import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
 import ru.er_log.dictate.feature.home.ui.VoiceRibbon
+import ru.er_log.dictate.feature.models.DownloadCards
+import ru.er_log.dictate.feature.models.rememberModelJobs
 import ru.er_log.dictate.feature.permissions.domain.Permission
 import ru.er_log.dictate.feature.permissions.domain.PermissionStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,45 +103,69 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     val grant = rememberPermissionRequest(vm)
     val colors = MaterialTheme.colorScheme
+    val jobs = rememberModelJobs() ?: return
+    if (state.statuses.isEmpty()) return
+    val downloading = jobs.values.any { !it.state.isFinished }
+    val missing = state.missing()
+    val step = when {
+        library.active == null && !downloading -> 0
+        missing != null -> steps.indexOf(missing) + 1
+        else -> 4
+    }
     Surface(Modifier.fillMaxSize(), color = colors.background) {
-        if (state.statuses.isEmpty()) return@Surface
-        val step = state.missing()?.let { steps.indexOf(it) } ?: if (library.active == null) 3 else 4
-        Column(Modifier.safeDrawingPadding().widthIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = Color(0xFF102E2A)) {
-                VoiceRibbon(remember { MutableStateFlow(0f) }, false, false, Modifier.fillMaxWidth().height(135.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(4) { i ->
-                    val color by animateColorAsState(if (i <= step) colors.primary else colors.outlineVariant,
-                        label = "Setup progress")
-                    Box(Modifier.weight(1f).height(5.dp).background(color, CircleShape))
+        Column(Modifier.safeDrawingPadding().widthIn(max = 600.dp).fillMaxHeight()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                Surface(shape = MaterialTheme.shapes.extraLarge, color = Color(0xFF102E2A)) {
+                    VoiceRibbon(remember { MutableStateFlow(0f) }, false, false, Modifier.fillMaxWidth().height(135.dp))
                 }
-            }
-            AnimatedContent(step, transitionSpec = {
-                slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start) togetherWith
-                    slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start)
-            }, label = "Setup step") { index ->
-                val permission = steps.getOrNull(index)
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(stringResource(permission?.title ?: if (index == 3) R.string.models_title else R.string.ready),
-                        style = MaterialTheme.typography.headlineSmall)
-                    Text(stringResource(permission?.detail ?: if (index == 3) R.string.model_help else R.string.overlay_tap_hint),
-                        style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                    Button(onClick = {
-                        when {
-                            permission != null -> grant(permission)
-                            index == 3 -> models()
-                            else -> finish()
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(4) { i ->
+                        val color by animateColorAsState(if (i <= step) colors.primary else colors.outlineVariant,
+                            label = "Setup progress")
+                        Box(Modifier.weight(1f).height(5.dp).background(color, CircleShape))
+                    }
+                }
+                AnimatedContent(step, transitionSpec = {
+                    slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start) togetherWith
+                        slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start)
+                }, label = "Setup step") { index ->
+                    val permission = steps.getOrNull(index - 1)
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(stringResource(permission?.title ?: when {
+                            index == 0 -> R.string.models_title
+                            library.active == null -> R.string.setup_configured
+                            else -> R.string.ready
+                        }),
+                            style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(permission?.detail ?: when {
+                            index == 0 -> R.string.model_help
+                            library.active == null -> R.string.setup_background
+                            else -> R.string.overlay_tap_hint
+                        }),
+                            style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                        Button(onClick = {
+                            when {
+                                permission != null -> grant(permission)
+                                index == 0 -> models()
+                                else -> finish()
+                            }
+                        }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(stringResource(if (index == 0) R.string.select_language else R.string.setup_continue))
                         }
-                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                        Text(stringResource(if (index == 3) R.string.select_language else R.string.setup_continue))
-                    }
-                    if (index < 4) TextButton(onClick = finish, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.setup_later))
                     }
                 }
+                DownloadCards(models, jobs)
+            }
+            if (step < 4) TextButton(
+                onClick = finish,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = if (colors.background.luminance() < .5f) Color(0xFFB2B7B6) else Color(0xFF626767)
+                )
+            ) {
+                Text(stringResource(R.string.setup_later), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

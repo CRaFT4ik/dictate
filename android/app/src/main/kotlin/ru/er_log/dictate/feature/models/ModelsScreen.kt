@@ -8,7 +8,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -38,7 +37,7 @@ import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.*
 
 @Composable
-internal fun ModelShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ModelShortcut(onClick: () -> Unit, downloading: Boolean, modifier: Modifier = Modifier) {
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(),
@@ -50,7 +49,8 @@ internal fun ModelShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 AnimatedContent(library.active, transitionSpec = {
                     slideInVertically { it } togetherWith slideOutVertically { -it }
                 }, label = "Active model") { model ->
-                    Text(model?.let { it.language + " · " + it.title } ?: stringResource(R.string.model_choose),
+                    Text(model?.let { it.language + " · " + it.title } ?:
+                        stringResource(if (downloading) R.string.model_loading else R.string.model_choose),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -61,7 +61,7 @@ internal fun ModelShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ModelsScreen(onBack: () -> Unit) {
+internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
     val store = koinInject<ModelStore>()
     val library by store.library.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -69,9 +69,24 @@ internal fun ModelsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var deleting by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
     var pending by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
+    val jobs = rememberModelJobs()
+    var requested by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
+    fun download(model: SpeechModel) {
+        if (fromSetup) requested = model
+        work.download(model)
+    }
+    val queued = requested?.let { model ->
+        model in library.installed || jobs?.get(model)?.state?.isFinished == false
+    } == true
+    LaunchedEffect(queued) {
+        if (queued) {
+            requested = null
+            onBack()
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Android allows foreground work even when notifications are declined.
-        pending?.let { work.download(it) }
+        pending?.let { download(it) }
         pending = null
     }
 
@@ -87,16 +102,13 @@ internal fun ModelsScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.model_help), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             SpeechModel.entries.forEach { model ->
-                val jobs by remember(work, model) {
-                    work.getWorkInfosForUniqueWorkFlow(model.workName)
-                }.collectAsStateWithLifecycle(initialValue = emptyList())
-                ModelCard(model, library, jobs.firstOrNull { !it.state.isFinished } ?: jobs.firstOrNull(),
+                ModelCard(model, library, jobs?.get(model),
                     download = {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             pending = model
                             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else work.download(model)
+                        } else download(model)
                     },
                     cancel = { work.cancelUniqueWork(model.workName) },
                     activate = { scope.launch { store.activate(model) } },
@@ -165,34 +177,11 @@ private fun ModelCard(
                 installed -> FilledTonalButton(onClick = activate, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.model_activate))
                 }
-                job != null && !job.state.isFinished -> {
-                    val percent = job.progress.getInt("percent", 0)
-                    val waiting = job.state != WorkInfo.State.RUNNING
-                    if (waiting || percent == 100) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else {
-                        val fraction by animateFloatAsState(percent / 100f, tween(340), label = "Model download")
-                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val label = when {
-                            waiting -> stringResource(R.string.model_wait)
-                            percent == 100 -> stringResource(R.string.model_installing)
-                            else -> stringResource(R.string.model_progress, percent, size(job.progress.getLong("bytes", 0L)), archive)
-                        }
-                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                        TextButton(onClick = cancel) { Text(stringResource(R.string.model_cancel)) }
-                    }
-                }
+                job != null && !job.state.isFinished -> ModelProgress(model, job, cancel)
                 else -> {
                     val failed = job?.state == WorkInfo.State.FAILED
-                    if (failed) {
-                        val reason = when (job?.outputData?.getString("error")) {
-                            "network" -> R.string.model_network
-                            "storage" -> R.string.model_storage
-                            "invalid" -> R.string.model_invalid
-                            else -> R.string.model_error
-                        }
-                        Text(stringResource(reason), color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                    if (job != null && failed) {
+                        Text(stringResource(job.failureMessage()), color = colors.error, style = MaterialTheme.typography.bodyMedium)
                     }
                     Button(onClick = download, modifier = Modifier.fillMaxWidth()) {
                         Text(if (failed) stringResource(R.string.model_retry) else stringResource(R.string.model_download, archive))
