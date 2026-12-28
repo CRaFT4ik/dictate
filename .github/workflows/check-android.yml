@@ -67,7 +67,7 @@ jobs:
           adb start-server
           export LIBGL_ALWAYS_SOFTWARE=1
           # The headless QEMU binary has stub audio. Use the full binary on a virtual display.
-          nohup xvfb-run -a emulator -avd dictate-test -port 5554 -allow-host-audio -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu host -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup xvfb-run -a emulator -avd dictate-test -port 5554 -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu host -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$RUNNER_TEMP/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto

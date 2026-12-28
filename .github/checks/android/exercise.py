@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import subprocess
 import time
+import wave
+import emulator_controller_pb2 as api
 
 from google.protobuf.empty_pb2 import Empty
 import grpc
@@ -77,9 +79,12 @@ def edge_back(right=False):
 
 
 def inject():
-    # The runner has a dedicated virtual microphone fed only by this test sample.
-    subprocess.run(["paplay", "--device=voice", "--volume=115000", "speech.wav"],
-                   timeout=18, check=True)
+    with wave.open("speech.wav") as wav:
+        fmt = api.AudioFormat(samplingRate=wav.getframerate(), format=api.AudioFormat.AUD_FMT_S16)
+        def packets():
+            while chunk := wav.readframes(320):
+                yield api.AudioPacket(format=fmt, audio=chunk)
+        controller.injectAudio(packets(), timeout=20)
 
 
 def check_navigation():
@@ -156,11 +161,13 @@ def speech():
     sh("svc data disable")
     time.sleep(2)
     wait(lambda: d.shell("ip route get 1.1.1.1").exit_code != 0, "offline routing")
-    subprocess.run(["adb", "-s", "emulator-5554", "emu", "avd", "hostmicon"], check=True)
+    print(sh("getprop | grep -Ei 'audio|microphone'"))
+    subprocess.run(["pactl", "list", "short", "sources"])
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")
-    subprocess.run(["pactl", "list", "short", "source-outputs"], check=True)
+    subprocess.run(["pactl", "list", "source-outputs"], check=True)
+    print(sh("dumpsys audio | grep -iE 'silenced|recording config|ru.er_log.dictate' | tail -15"))
     inject()
     d(description="Stop recording").click()
     time.sleep(3)
@@ -261,15 +268,23 @@ try:
     d.press("back")
     time.sleep(.8)
     models()
-    with motion("speech"):
-        speech()
-    overlay()
-    report()
-    d.press("home")
-    sh("am force-stop " + PACKAGE)
-    open_app()
-    with motion("navigation"):
-        check_navigation()
+    try:
+        with motion("speech"):
+            speech()
+        overlay()
+    except Exception:
+        shot("failure")
+        (EVIDENCE / "failure.xml").write_text(d.dump_hierarchy())
+        raise
+    finally:
+        sh("am force-stop " + PACKAGE)
+        open_app()
+        report()
+        d.press("home")
+        sh("am force-stop " + PACKAGE)
+        open_app()
+        with motion("navigation"):
+            check_navigation()
 finally:
     shot("last")
     (EVIDENCE / "ui.xml").write_text(d.dump_hierarchy())
