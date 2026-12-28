@@ -15,7 +15,6 @@ jobs:
             launcher: Start-Dictate.sh
           - os: macos-latest
             target: macos
-            launcher: Dictate.command
           - os: windows-latest
             target: windows
     runs-on: ${{ matrix.os }}
@@ -30,8 +29,10 @@ jobs:
       - run: python -m pytest -q
       - if: runner.os == 'Windows'
         run: python -m pip install pyinstaller
+      - if: runner.os == 'macOS'
+        run: python -m pip install uv
       - run: python build.py ${{ matrix.target }}
-      - if: runner.os != 'Windows'
+      - if: runner.os == 'Linux'
         shell: bash
         run: |
           tar -xzf "dist/Dictate-${{ matrix.target }}.tar.gz" -C "$RUNNER_TEMP"
@@ -39,3 +40,21 @@ jobs:
           test -x ./dictate-ui
           "./${{ matrix.launcher }}" --help
           .venv/bin/python -c 'from dictation import engine, filtering'
+
+      - if: runner.os == 'macOS'
+        name: Check packaged Mac app with a fresh profile
+        run: |
+          ditto -x -k dist/Dictate-macos.zip "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/Dictate.app"
+          plutil -lint "$app/Contents/Info.plist"
+          codesign --verify --strict "$app"
+          export DICTATE_HOME="$RUNNER_TEMP/Application Support/Dictate"
+          "$app/Contents/MacOS/Dictate" --smoke-test
+          "$app/Contents/MacOS/Dictate" --smoke-test
+          codesign --verify --strict "$app"
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dictate-macOS-${{ runner.arch }}
+          path: dist/Dictate-macos.zip
+          if-no-files-found: error

@@ -258,6 +258,18 @@ def uninstall(home):
     if input(t("uninst_ask")).strip().lower() != "yes":
         print(t("uninst_no"))
         return 1
+    if getattr(sys, "frozen", False):
+        # Remove only this launcher's login item, before deleting its profile.
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\CurrentVersion\Run",
+                                0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
+                value, _ = winreg.QueryValueEx(key, APP_NAME)
+                if value == subprocess.list2cmdline([sys.executable, "--tray"]):
+                    winreg.DeleteValue(key, APP_NAME)
+        except FileNotFoundError:
+            pass
     shutil.rmtree(home, ignore_errors=True)
     print(t("uninst_ok") if not home.exists() else t("uninst_part", path=home))
     return 0
@@ -292,6 +304,8 @@ def main():
 
     env = os.environ.copy()
     env["DICTATE_HOME"] = str(home)
+    if getattr(sys, "frozen", False):
+        env["DICTATE_LAUNCHER"] = sys.executable
     env["WEBVIEW2_USER_DATA_FOLDER"] = str(home / "WebView2")
     env.setdefault("HF_HOME", str(home / "models"))
     # HuggingFace's Xet transfer backend stalls partway through large model

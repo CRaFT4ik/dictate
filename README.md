@@ -1,6 +1,6 @@
 # 🎙️ Local Voice Dictation
 
-Offline speech-to-text by hotkey: hold a key (or mouse button), speak, release — text is recognized locally and pasted into the active window.
+Offline speech-to-text by hotkey: hold a key (or mouse button), speak, release — speech is recognized locally. Dictate pastes the text into the active window.
 
 🇷🇺 Russian: [README.ru.md](./README.ru.md)
 
@@ -37,7 +37,7 @@ Then run:
 
 Select a model and a microphone in Settings. Hold the microphone test button for up to ten seconds and play the result. Select Auto, CPU or NVIDIA GPU for Whisper and GigaAM PyTorch. GigaAM ONNX runs on CPU.
 
-Hold Ctrl + Space to paste in the active app or click the microphone to record into history. Search, expand and copy transcripts. Up to 100 transcripts are stored in plain text in `history.json` unless disabled. The last ten clips stay in memory until exit.
+Hold Ctrl + Space to paste in the active app. On Mac, the default shortcut is ⌃⇧Space. Click the microphone to record into history. Search, expand and copy transcripts. Up to 100 transcripts are stored in plain text in `history.json` unless disabled. The last ten clips stay in memory until exit.
 
 Building from source requires Rust via rustup and a native linker. Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev` on Debian. Windows needs WebView2 and MSVC build tools. Use `python dictate.py --console` for the CLI.
 
@@ -49,7 +49,22 @@ Building from source requires Rust via rustup and a native linker. Linux needs `
 
 Run `python build.py windows` on Windows after `pip install pyinstaller`.
 The EXE supports `--tray`. Minimize hides the window and Close exits.
-`python build.py linux` and `python build.py macos` include the native UI on the matching OS and Rust sources on other hosts.
+Run `python build.py linux` on Linux for the target architecture. Extract `dist/Dictate-linux.tar.gz` to a writable directory and run `Dictate/Start-Dictate.sh`. The archive includes the native UI. Install Python and system libraries separately. Cross-host Unix archives include Rust sources.
+
+All three platforms support **Start at login**. Move the app to its permanent location before enabling the checkbox and saving settings.
+
+### macOS 13+
+
+On a Mac with Xcode Command Line Tools, run `bash platforms/macos/build.sh` from the project root. The script downloads missing uv and Rust tools into your user cache, builds and extracts `dist/Dictate-macos.zip`, and reveals `dist/Dictate.app` in Finder. Quit Dictate with ⌘Q before rebuilding. Each successful build replaces the previous app in `dist`. The ad hoc signed app targets the build Mac’s architecture and includes Python. The first model download requires internet access.
+
+Allow microphone access. The desktop UI registers shortcuts without Input Monitoring. Shortcut dictation pastes into the active app with a trailing space. The microphone button records to history only. For automatic paste, click “Request access” in the Dictate warning and open settings from the macOS prompt. The pane name varies by macOS version. Until access is granted, text is copied to the clipboard.
+
+On first launch after reinstalling, Dictate checks both permissions. If neither is available, Dictate refreshes its Launch Services registration and checks again. Only if both checks still fail does it reset Accessibility once for its own bundle ID and the current user. Grant access in the macOS prompt if requested again. Set `DICTATE_SIGN_IDENTITY` to sign successive builds with the same certificate.
+
+When macOS allows Accessibility but blocks simulated ⌘V, Dictate invokes Paste in the active app’s menu. If the command is missing, Dictate tries to insert text directly into the focused field. If the app refuses, the text stays on the clipboard for manual pasting.
+
+Press ⌘, to choose a model. Recognition runs on CPU. The yellow button hides the window in the menu bar. The red button and ⌘W let you hide or quit and remember the choice. Hold ⌥ while closing to choose again. Reopen from the menu bar. ⌘Q quits Dictate.
+
 For the HTTP server, Android client and build paths see [Architecture](ARCHITECTURE.md).
 
 ## 🎯 Choosing a model
@@ -67,7 +82,7 @@ Opening Settings or changing the selection checks the installed model for update
 
 ## ▶️ Usage
 
-Hold the hotkey, speak a phrase, release — recognized text is pasted into the active app.
+Hold the hotkey, speak a phrase and release.
 
 **Reconfigure:**
 - `python dictate.py --rebind`  — change the hotkey
@@ -97,7 +112,7 @@ Whisper sometimes hallucinates phrases like "Thanks for watching" on silence. `h
 ## 📝 Notes
 
 - Windows runs without elevation. Hotkeys may fail in elevated applications.
-- Linux needs X11, PortAudio and Python venv support. For Debian install `libportaudio2 python3-venv python3-dev build-essential linux-libc-dev` before first launch. macOS needs microphone, input monitoring and accessibility permissions.
+- Linux needs X11, GTK 3, WebKitGTK 4.1, PortAudio and Python venv support. External links use `xdg-open`. Global shortcuts may not work under Wayland. For Debian install `libportaudio2 python3-venv python3-dev build-essential linux-libc-dev` before first launch.
 - 📋 On Windows, dictation inserts text directly. If focus changes during recognition, copy the transcript from history. Linux and macOS restore text or images after pasting.
 
 ---

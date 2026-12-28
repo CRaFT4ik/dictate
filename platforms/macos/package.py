@@ -1,0 +1,104 @@
+"""Build a Finder-launchable app with a private, relocatable CPython runtime."""
+
+import hashlib
+import os
+import plistlib
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def runtime(resources, stage):
+    # Package the interpreter separately so pip can add model dependencies
+    # without modifying the signed application or the user's system Python.
+    installs = stage / "interpreters"
+    subprocess.run(["uv", "python", "install", "3.12", "--no-bin",
+                    "--install-dir", installs], check=True)
+    python = next(installs.glob("cpython-*/bin/python3.12"))
+    prefix = python.parents[1].resolve()
+    (prefix / "lib/python3.12/EXTERNALLY-MANAGED").unlink(missing_ok=True)
+    subprocess.run(["uv", "pip", "install", "--python", python, "--no-cache",
+                    "pip", "certifi", "requests[socks]", "socksio",
+                    "numpy", "sounddevice", "copykitten", "pyobjc-framework-Cocoa",
+                    "pyobjc-framework-AVFoundation", "sherpa-onnx"], check=True)
+    archive = resources / "python.tar.gz"
+    with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
+        tar.add(prefix, arcname=".")
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    (resources / "runtime-id").write_text(digest)
+
+
+def icon(resources, stage):
+    icons = stage / "Dictate.iconset"
+    icons.mkdir()
+    source = ROOT / "platforms/windows/microphone.ico"
+    for size in (16, 32, 128, 256, 512):
+        for scale in (1, 2):
+            suffix = "@2x" if scale == 2 else ""
+            output = icons / f"icon_{size}x{size}{suffix}.png"
+            pixels = str(size * scale)
+            subprocess.run(["sips", "-s", "format", "png", "-z", pixels, pixels,
+                            source, "--out", output], check=True)
+    subprocess.run(["iconutil", "-c", "icns", icons,
+                    "-o", resources / "Dictate.icns"], check=True)
+
+
+def build_app(binary, dist):
+    dist.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dist) as directory:
+        stage = Path(directory)
+        app = stage / "Dictate.app"
+        contents = app / "Contents"
+        resources = contents / "Resources"
+        resources.mkdir(parents=True)
+        (contents / "MacOS").mkdir()
+        shutil.copy2(binary, contents / "MacOS/Dictate")
+        info = dict(
+            CFBundleExecutable="Dictate", CFBundleName="Dictate",
+            CFBundleIdentifier="io.github.craft4ik.dictate", CFBundlePackageType="APPL",
+            CFBundleVersion="1", CFBundleShortVersionString="0.1.0",
+            CFBundleIconFile="Dictate.icns", LSMinimumSystemVersion="13.0",
+            NSHighResolutionCapable=True, LSUIElement=True,
+            NSMicrophoneUsageDescription="Dictate records speech for local transcription.",
+        )
+        (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+        for name in ("platforms/macos/worker.py", "wav_utils.py", "hallucinations.txt", "LICENSE",
+                     "ui/fonts/Manrope-OFL.txt"):
+            shutil.copy2(ROOT / name, resources)
+        (resources / "dictation").mkdir()
+        for module in (ROOT / "dictation").glob("*.py"):
+            shutil.copy2(module, resources / "dictation")
+        icon(resources, stage)
+        runtime(resources, stage)
+        identity = os.getenv("DICTATE_SIGN_IDENTITY") or "-"
+        subprocess.run(["codesign", "--force", "--sign", identity, app], check=True)
+        subprocess.run(["codesign", "--verify", "--strict", app], check=True)
+        archive = stage / "Dictate-macos.zip"
+        subprocess.run(["ditto", "-c", "-k", "--keepParent", app, archive], check=True)
+        unpacked = stage / "unpacked"
+        subprocess.run(["ditto", "-x", "-k", archive, unpacked], check=True)
+        replacement = unpacked / app.name
+        subprocess.run(["codesign", "--verify", "--strict", replacement], check=True)
+
+        subprocess.run([replacement / "Contents/MacOS/Dictate", "--check-paste-events"], check=True)
+
+        # Keep the previous app until both the archive and extracted copy pass.
+        target = dist / app.name
+        previous = stage / "previous.app"
+        if target.exists():
+            target.rename(previous)
+        try:
+            replacement.rename(target)
+            archive.replace(dist / archive.name)
+        except OSError:
+            if target.exists():
+                target.rename(replacement)
+            if previous.exists():
+                previous.rename(target)
+            raise
+        return target

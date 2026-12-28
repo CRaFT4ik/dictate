@@ -57,7 +57,12 @@ def main():
         if (target, sys.platform) in {("linux", "linux"), ("macos", "darwin")}:
             subprocess.run(["cargo", "build", "--locked", "--release"], cwd=ROOT / "ui", check=True)
             binary = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "ui/target")) / "release/dictate-ui"
-        print(build_unix(target, binary))
+        if target == "macos" and binary:
+            from platforms.macos.package import build_app
+
+            print(build_app(binary.resolve(), DIST))
+        else:
+            print(build_unix(target, binary))
 
 
 if __name__ == "__main__":

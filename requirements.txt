@@ -9,8 +9,9 @@ keyboard; sys_platform == "win32"
 mouse; sys_platform == "win32"
 pynput; sys_platform != "win32"
 
-# client-only
-requests
+# HTTP client and optional model proxy
+requests[socks]
+socksio
 
 # server
 flask

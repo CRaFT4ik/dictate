@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 
-from . import model_updates
+from . import autostart, model_updates, network
 from .settings import CONFIG_FILE, DICTATE_HOME, FS, HALLUC_FILE
 
 LIMIT = 100
@@ -24,7 +24,8 @@ MIN_BLOCKS = BLOCKS_PER_SECOND * 3 // 10
 MAX_BLOCKS = 300 * BLOCKS_PER_SECOND
 WINDOWS_INPUT_APIS = ("Windows WASAPI", "Windows DirectSound", "MME")
 HISTORY = DICTATE_HOME / "history.json"
-DEFAULT_KEYS = [{"type": "keyboard", "key": k} for k in ("ctrl", "space")]
+DEFAULT_SHORTCUT = ("ctrl", "shift", "space") if sys.platform == "darwin" else ("ctrl", "space")
+DEFAULT_KEYS = [{"type": "keyboard", "key": k} for k in DEFAULT_SHORTCUT]
 
 
 def windows_input_name(name):
@@ -38,6 +39,9 @@ def windows_input_name(name):
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
+    if path == CONFIG_FILE and os.name == "posix":
+        tmp.touch(mode=0o600)
+        tmp.chmod(0o600)
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(path)
 
@@ -96,22 +100,26 @@ def run():
         commands = queue.Queue()
         threading.Thread(target=listen, args=(commands,), daemon=True).start()
     try:
-        inputs = (
-            [("keyboard", "keyboard"), ("mouse", "mouse")]
-            if os.name == "nt"
-            else [("pynput", "pynput")]
-        )
+        if sys.platform == "darwin":
+            inputs = [("AppKit", "pyobjc-framework-Cocoa")]
+        elif os.name == "nt":
+            inputs = [("keyboard", "keyboard"), ("mouse", "mouse")]
+        else:
+            inputs = [("pynput", "pynput")]
         ensure_deps(CORE_DEPS + inputs, "Dictate")
         from . import desktop
 
-        Session(desktop, commands).loop()
+        native_input = desktop.inputs if sys.platform == "darwin" else None
+        Session(desktop, commands, native_input=native_input).loop()
     except Exception as exc:
         emit("fatal", message=str(exc))
         raise
 
 
 class Session:
-    def __init__(self, desktop, commands):
+    def __init__(self, desktop, commands, *, native_input=None):
+        self.native_input = native_input
+        self.shortcut_down = False
         self.d = desktop
         self.commands = commands
         self.config = read(CONFIG_FILE, {})
@@ -129,7 +137,11 @@ class Session:
             )
         ):
             self.config["keys"] = DEFAULT_KEYS
+        if self.native_input:
+            self.config.pop("output", None)
+            self.poll_shortcut = self.native_input.polling_shortcut(self.config["keys"])
         self.config.setdefault("keep", True)
+        self.config.setdefault("proxy", "")
         self.config.setdefault("locale", os.getenv("DICTATE_UI_LANG", "ru"))
         self.mode = "setup"
         self.model = None
@@ -182,10 +194,17 @@ class Session:
         self.updates = {}
         self.refresh_models = set()
 
+    def read_autostart(self):
+        try:
+            emit("autostart", enabled=autostart.enabled())
+        except OSError:
+            emit("autostart", enabled=None)
+
     def snapshot(self):
         emit(
             "state",
             mode=self.mode,
+            paused=self.paused,
             loadPhase=self.load_phase if self.mode == "loading" else None,
             config=self.config,
             history=self.history,
@@ -208,12 +227,13 @@ class Session:
         self.model = None
         self.load_status("checking")
         try:
-            self.model = self.d.engine.load_model(
-                self.config["backend"],
-                self.config["model_name"],
-                gpu={"auto": None, "cpu": False, "gpu": True}[self.config["compute"]],
-                status=self.load_status,
-            )
+            with network.model_network(self.config["proxy"]):
+                self.model = self.d.engine.load_model(
+                    self.config["backend"],
+                    self.config["model_name"],
+                    gpu={"auto": None, "cpu": False, "gpu": True}[self.config["compute"]],
+                    status=self.load_status,
+                )
             if self.config["compute"] == "gpu" and self.model.device != "cuda":
                 self.message = "fallback"
             self.mode = "ready"
@@ -234,6 +254,7 @@ class Session:
             k.get("key") and k.get("type") in ("keyboard", "mouse") for k in keys
         ):
             raise ValueError("Invalid shortcut")
+        proxy = network.normalize_proxy(cmd.get("proxy", self.config["proxy"]))
         compute = cmd.get("compute", "auto")
         if compute not in ("auto", "cpu", "gpu"):
             raise ValueError("Invalid compute device")
@@ -249,7 +270,9 @@ class Session:
         self.warm_failed = False
         self.config["pre_roll"] = bool(cmd.get("pre_roll", False))
         self.prepare_failed = False
-        self.config.update(compute=compute, microphone=cmd.get("microphone", ""))
+        if proxy != self.config["proxy"]:
+            self.updates.clear()
+        self.config.update(proxy=proxy, compute=compute, microphone=cmd.get("microphone", ""))
         self.config.update(
             keys=keys,
             backend=backend,
@@ -257,7 +280,16 @@ class Session:
             keep=bool(cmd["keep"]),
             locale=cmd["locale"],
         )
+        if self.native_input:
+            self.poll_shortcut = self.native_input.polling_shortcut(keys)
+            self.shortcut_down = False
         save(CONFIG_FILE, self.config)
+        startup_error = False
+        if isinstance(cmd.get("autostart"), bool):
+            try:
+                autostart.set_enabled(cmd["autostart"])
+            except OSError:
+                startup_error = True
         self.persist()
         self.paused = False
         self.held = True
@@ -268,6 +300,9 @@ class Session:
                 if self.updates.get(cmd["model"], (None,))[0] == "updated":
                     self.updates[cmd["model"]] = ("current", None, time.monotonic())
         else:
+            self.snapshot()
+        if startup_error:
+            self.message = "autostartFailed"
             self.snapshot()
 
     def request_update(self, model, install):
@@ -286,18 +321,21 @@ class Session:
         self.updates[model] = (state, plan, checked)
         emit("modelUpdate", model=model, status=state)
 
+        proxy = self.config["proxy"]
+
         def run_update():
             try:
-                if install:
-                    model_updates.install(plan)
-                    result = ("updated", None)
-                else:
-                    available = model_updates.check(backend, name)
-                    result = ("available" if available else "current", available)
+                with network.model_network(proxy):
+                    if install:
+                        model_updates.install(plan)
+                        result = ("updated", None)
+                    else:
+                        available = model_updates.check(backend, name)
+                        result = ("available" if available else "current", available)
             except Exception:
                 # Offline checks should not interrupt dictation or discard a retry.
                 result = ("failed", plan) if install else ("", None)
-            self.update_results.put((model, *result))
+            self.update_results.put((model, proxy, *result))
 
         threading.Thread(target=run_update, daemon=True).start()
 
@@ -545,7 +583,9 @@ class Session:
         self.snapshot()
 
     def finish(self, cancel=False):
-        target = self.d.paste_target() if self.by_key and not cancel else None
+        # On macOS, the AppKit event loop captures the frontmost app on
+        # entry to processing. The worker has no AppKit run loop.
+        target = self.d.paste_target() if self.by_key and not self.native_input and not cancel else None
         if not cancel:
             self.mode = "processing"
             self.snapshot()
@@ -600,17 +640,43 @@ class Session:
         except OSError:
             self.message = "storage"
         # Button recordings belong to the history. Only push-to-talk targets another app.
-        if self.by_key:
+        if not self.by_key:
+            return
+        if self.native_input:
             try:
-                self.d.safe_paste(text, target=target)
+                self.native_input.wait_for_release()
             except OSError:
-                self.message = "pasteFailed"
+                try:
+                    self.d.copykitten.copy(text)
+                    self.message = "pasteHeld"
+                    emit("copied")
+                except self.d.copykitten.CopykittenError:
+                    self.message = "copyFailed"
+            else:
+                emit("paste", text=text.rstrip(" ") + " ")
+            return
+        try:
+            self.d.safe_paste(text, target=target)
+        except OSError:
+            self.message = "pasteFailed"
 
     def command(self, cmd):
         action = cmd.get("action")
+        if action == "shortcut" and self.native_input and not self.poll_shortcut:
+            down = bool(cmd.get("down"))
+            if self.paused or down == self.shortcut_down:
+                return
+            self.shortcut_down = down
+            if down and self.mode == "ready":
+                self.start(True)
+            elif not down and self.mode == "recording" and self.by_key:
+                self.finish()
+            return
         if action == "hide":
             self.end_test(discard=True)
             self.paused = False
+            if self.native_input:
+                self.snapshot()
             if self.mode == "recording" and not self.by_key:
                 self.finish()
         elif action == "sync":
@@ -620,7 +686,11 @@ class Session:
                 return
             self.held = True
             self.paused = bool(cmd.get("value"))
+            if self.native_input:
+                self.shortcut_down = False
+                self.snapshot()
             if self.paused:
+                self.read_autostart()
                 self.close_input()
                 if self.playing is not None:
                     self.stop_audio()
@@ -669,7 +739,9 @@ class Session:
 
     def tick(self):
         while not self.update_results.empty():
-            model, status, plan = self.update_results.get_nowait()
+            model, proxy, status, plan = self.update_results.get_nowait()
+            if proxy != self.config["proxy"] and status != "updated":
+                continue
             self.updates[model] = (status, plan, time.monotonic())
             if status == "updated":
                 self.refresh_models.add(model)
@@ -693,7 +765,10 @@ class Session:
             self.snapshot()
         if self.mode not in ("ready", "recording") or self.paused:
             return
-        pressed = self.d.is_combo_pressed(self.config)
+        if self.native_input and not self.poll_shortcut:
+            pressed = self.shortcut_down
+        else:
+            pressed = self.d.is_combo_pressed(self.config)
         if self.mode == "recording":
             while not self.levels.empty():
                 emit("level", peak=self.levels.get_nowait())

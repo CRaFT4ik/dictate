@@ -91,6 +91,62 @@ def test_first_level_after_ten_ms_and_no_idle_capture(session):
     assert session.stream is None
 
 
+@pytest.mark.parametrize("legacy_output,held", [
+    (None, False), ("copy", False), ("history", False), ("paste", False), ("paste", True),
+])
+def test_mac_shortcut_output(session, legacy_output, held):
+    mac = Mock()
+    mac.polling_shortcut.return_value = False
+    if held:
+        mac.wait_for_release.side_effect = OSError("Modifier still held")
+    if legacy_output:
+        studio.save(studio.CONFIG_FILE, dict(session.config, output=legacy_output))
+    session = studio.Session(session.d, None, native_input=mac)
+    session.tail_done.wait = Mock(return_value=False)
+    session.configure(dict(keys=studio.DEFAULT_KEYS, locale="ru", keep=True, model="1"))
+    session.tick()
+    assert "output" not in json.loads(studio.CONFIG_FILE.read_text(encoding="utf-8"))
+    session.command(dict(action="shortcut", down=True))
+    for _ in range(10):
+        session.d.sd.push(0.25)
+    session.command(dict(action="shortcut", down=True))
+    session.tick()
+    assert session.mode == "recording"
+    session.command(dict(action="shortcut", down=False))
+    assert session.mode == "ready"
+    assert session.history[0]["text"] == "Привет."
+    session.d.safe_paste.assert_not_called()
+    session.d.paste_target.assert_not_called()
+    assert session.d.copykitten.copy.called == held
+    mac.wait_for_release.assert_called_once_with()
+    if held:
+        assert session.message == "pasteHeld"
+        session.d.copykitten.copy.assert_called_once_with("Привет.")
+    session.d.copykitten.copy.reset_mock()
+    record(session)
+    requests = [c.kwargs for c in studio.emit.call_args_list if c.args == ("paste",)]
+    expected = [{"text": "Привет. "}] if not held else []
+    assert requests == expected
+    session.d.safe_paste.assert_not_called()
+    session.d.copykitten.copy.assert_not_called()
+
+
+def test_proxy_settings_invalidate_stale_model_checks(session):
+    options = dict(keys=studio.DEFAULT_KEYS, locale="ru", keep=True, model="1")
+    session.updates["1"] = ("checking", None, 0)
+    session.configure(dict(options, proxy="127.0.0.1:1080"))
+    saved = json.loads(studio.CONFIG_FILE.read_text(encoding="utf-8"))
+    assert saved["proxy"] == "socks5h://127.0.0.1:1080"
+    session.update_results.put(("1", "", "available", object()))
+    session.tick()
+    assert not session.updates
+    with pytest.raises(ValueError, match="invalidProxy"):
+        session.configure(dict(options, proxy="localhost:99999"))
+    assert session.config["proxy"] == saved["proxy"]
+    session.configure(dict(options, proxy=""))
+    assert session.config["proxy"] == ""
+
+
 def test_levels_and_text_and_playback(session):
     record(session)
     assert session.mode == "ready"

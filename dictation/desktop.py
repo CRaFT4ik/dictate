@@ -18,6 +18,8 @@ from .settings import CONFIG_FILE, FS, HALLUC_FILE, LANGUAGE
 
 if os.name == "nt":
     from . import windows_input as inputs
+elif sys.platform == "darwin" and "--worker" in sys.argv:
+    from . import macos_input as inputs
 else:
     from . import unix_input as inputs
 
@@ -273,6 +275,11 @@ def paste_target():
         from .windows_text import paste_target as focused_window
 
         return focused_window()
+    if sys.platform == "darwin":
+        from AppKit import NSWorkspace
+
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        return app.processIdentifier() if app else None
     return None
 
 
@@ -282,14 +289,26 @@ def safe_paste(text, *, target):
 
         return insert_text(text, target)
 
+    if sys.platform == "darwin" and (target is None or target != paste_target()):
+        raise OSError("Frontmost application changed during recognition")
     snapshot = _clipboard_snapshot()
     copykitten.copy(text)
-    time.sleep(0.03)
+    pasteboard = None
+    if sys.platform == "darwin":
+        from AppKit import NSPasteboard
+
+        pasteboard = NSPasteboard.generalPasteboard()
+        change = pasteboard.changeCount()
     try:
+        time.sleep(0.03)
+        if pasteboard is not None and (target != paste_target() or pasteboard.changeCount() != change):
+            raise OSError("Paste destination or clipboard changed")
         inputs.paste()
-        time.sleep(0.05)
+        # Apps can read the pasteboard asynchronously after handling Cmd+V.
+        time.sleep(0.3 if pasteboard is not None else 0.05)
     finally:
-        _clipboard_restore(snapshot)
+        if pasteboard is None or pasteboard.changeCount() == change:
+            _clipboard_restore(snapshot)
 
 
 def get_rms(audio_flat):

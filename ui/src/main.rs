@@ -13,6 +13,15 @@ use tao::{
 };
 use wry::{WebView, WebViewBuilder};
 
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+mod macos_install;
+#[cfg(target_os = "macos")]
+mod macos_paste;
+#[cfg(any(target_os = "macos", test))]
+mod paste_access;
+
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug)]
 enum Message {
@@ -21,6 +30,14 @@ enum Message {
     Exited,
     Toggle,
     Show,
+    #[cfg(target_os = "macos")]
+    Settings,
+    #[cfg(target_os = "macos")]
+    Shortcut(global_hotkey::GlobalHotKeyEvent),
+    #[cfg(target_os = "macos")]
+    RestoreClipboard(isize),
+    #[cfg(target_os = "macos")]
+    AccessProbe(bool),
     Quit,
 }
 
@@ -85,11 +102,20 @@ fn tray(proxy: EventLoopProxy<Message>) -> Result<tray_icon::TrayIcon, Box<dyn s
         .build()?)
 }
 
-fn start_worker(proxy: EventLoopProxy<Message>) -> std::io::Result<Child> {
+fn worker_command() -> std::io::Result<(Command, Option<std::fs::File>)> {
+    #[cfg(target_os = "macos")]
+    if let Some((cmd, lock)) = macos::bundled_worker()? {
+        return Ok((cmd, Some(lock)));
+    }
     let mut args = std::env::args_os().skip(1);
     let mut cmd = Command::new(args.next().expect("Python interpreter"));
-    cmd.args(args)
-        .arg("--worker")
+    cmd.args(args);
+    Ok((cmd, None))
+}
+
+fn start_worker(proxy: EventLoopProxy<Message>) -> std::io::Result<Child> {
+    let (mut cmd, startup_lock) = worker_command()?;
+    cmd.arg("--worker")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
     #[cfg(windows)]
@@ -98,6 +124,7 @@ fn start_worker(proxy: EventLoopProxy<Message>) -> std::io::Result<Child> {
         cmd.creation_flags(0x08000000);
     }
     let mut child = cmd.spawn()?;
+    drop(startup_lock);
     let stdout = child.stdout.take().unwrap();
     thread::spawn(move || {
         for line in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
@@ -112,6 +139,46 @@ fn start_worker(proxy: EventLoopProxy<Message>) -> std::io::Result<Child> {
         let _ = proxy.send_event(Message::Exited);
     });
     Ok(child)
+}
+
+const WEBSITE: &str = "https://eldar.tv/";
+
+fn open_website() {
+    #[cfg(windows)]
+    {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let url: Vec<u16> = WEBSITE.encode_utf16().chain([0]).collect();
+        // SAFETY: the URL is NUL-terminated and remains alive for the call.
+        let result = unsafe {
+            ShellExecuteW(
+                null_mut(),
+                null(),
+                url.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        if result as isize <= 32 {
+            eprintln!("Could not open {WEBSITE}");
+        }
+    }
+    #[cfg(not(windows))]
+    thread::spawn(|| {
+        let opener = if cfg!(target_os = "macos") {
+            "/usr/bin/open"
+        } else {
+            "xdg-open"
+        };
+        if !Command::new(opener)
+            .arg(WEBSITE)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            eprintln!("Could not open {WEBSITE}");
+        }
+    });
 }
 
 fn create_view(window: &Window, proxy: EventLoopProxy<Message>) -> wry::Result<WebView> {
@@ -132,7 +199,13 @@ fn create_view(window: &Window, proxy: EventLoopProxy<Message>) -> wry::Result<W
         .with_incognito(true)
         .with_html(page)
         .with_devtools(false)
-        .with_navigation_handler(|url| url == "about:blank" || url.starts_with("data:text/html"))
+        .with_navigation_handler(|url| {
+            if url == WEBSITE {
+                open_website();
+                return false;
+            }
+            url == "about:blank" || url.starts_with("data:text/html")
+        })
         .with_ipc_handler(move |request| {
             let _ = proxy.send_event(Message::Command(request.body().to_owned()));
         });
@@ -190,18 +263,57 @@ fn primary(proxy: EventLoopProxy<Message>, hidden: bool) -> std::io::Result<bool
     Ok(true)
 }
 
-fn hide(window: &Window, view: &mut Option<WebView>, worker: &mut Child) {
+fn hide(window: &Window, view: &mut Option<WebView>, worker: &mut Option<Child>) {
     window.set_visible(false);
     view.take();
-    if let Some(input) = worker.stdin.as_mut() {
+    if let Some(input) = worker.as_mut().and_then(|child| child.stdin.as_mut()) {
         let _ = writeln!(input, "{}", json!({"action":"hide"}));
     }
 }
 
+fn stop_worker(worker: &mut Option<Child>) {
+    if let Some(mut child) = worker.take() {
+        drop(child.stdin.take());
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--check-paste-events") {
+        use objc2_core_graphics::{CGEvent, CGEventFlags};
+        let mut count = 0;
+        macos_paste::with_command_v(|event| {
+            assert!(CGEvent::flags(Some(event)).contains(CGEventFlags::MaskCommand));
+            count += 1;
+        })?;
+        assert_eq!(count, 2);
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--check-paste-access") {
+        std::process::exit(if macos_paste::allowed() { 0 } else { 1 });
+    }
+    #[cfg(target_os = "macos")]
+    if std::env::args().any(|arg| arg == "--smoke-test") {
+        let (mut cmd, startup_lock) = worker_command()?;
+        let mut child = cmd.spawn()?;
+        drop(startup_lock);
+        let status = child.wait()?;
+        std::process::exit(status.code().unwrap_or(1));
+    }
     let events = EventLoopBuilder::<Message>::with_user_event().build();
-    let proxy = events.create_proxy();
     let hidden = std::env::args().any(|a| a == "--tray");
+    #[cfg(target_os = "macos")]
+    let events = {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        let mut events = events;
+        events.set_activation_policy(ActivationPolicy::Accessory);
+        events.set_activate_ignoring_other_apps(!hidden);
+        events
+    };
+    let proxy = events.create_proxy();
     #[cfg(windows)]
     if !primary(proxy.clone(), hidden)? {
         return Ok(());
@@ -219,11 +331,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
     let can_hide = tray.is_ok();
     #[cfg(not(windows))]
-    let can_hide = false;
+    let can_hide = cfg!(target_os = "macos");
+    #[cfg(target_os = "macos")]
+    macos::configure_minimize(&window);
+    #[cfg(target_os = "macos")]
+    let menus = macos::menus(proxy.clone())?;
+    #[cfg(target_os = "macos")]
+    let mut shortcut = macos::Shortcut::new(proxy.clone())?;
+    #[cfg(target_os = "macos")]
+    let mut open_settings = false;
     let mut view = None;
-    let mut worker = start_worker(proxy.clone())?;
+    let mut worker = match start_worker(proxy.clone()) {
+        Ok(child) => Some(child),
+        #[cfg(target_os = "macos")]
+        Err(err) => {
+            proxy.send_event(Message::Worker(json!({
+                "event": "fatal", "message": format!("Dictate: {err}")
+            })))?;
+            None
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err(err) => return Err(err.into()),
+    };
+    #[cfg(target_os = "macos")]
+    let mut clipboard: Option<macos_paste::Clipboard> = None;
+    #[cfg(target_os = "macos")]
+    let mut paste_target = None;
+    #[cfg(target_os = "macos")]
+    let mut paste_error = None;
+    #[cfg(target_os = "macos")]
+    let mut probing = false;
     let mut state = json!({"event":"waiting"});
-    if !can_hide || !hidden {
+    if !hidden || !can_hide {
         proxy.send_event(Message::Show).unwrap();
     }
     let handle_event = move |event: Event<Message>,
@@ -233,6 +372,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(windows)]
         let _keep_alive = &tray;
         match event {
+            #[cfg(target_os = "macos")]
+            Event::Reopen { .. } => {
+                let _ = proxy.send_event(Message::Show);
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::Settings) => {
+                open_settings = true;
+                let _ = proxy.send_event(Message::Show);
+            }
+            #[cfg(target_os = "macos")]
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => match macos::close_action(&state) {
+                macos::CloseAction::Hide => hide(&window, &mut view, &mut worker),
+                macos::CloseAction::Quit => *flow = ControlFlow::Exit,
+                macos::CloseAction::Cancel => {}
+            },
             Event::UserEvent(Message::Toggle)
                 if view.is_some() && can_hide && window.is_visible() =>
             {
@@ -247,20 +404,112 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Ok(web) => view = Some(web),
                         Err(err) => {
                             eprintln!("WebView: {err}");
-                            let _ = worker.kill();
-                            let _ = worker.wait();
+                            stop_worker(&mut worker);
                             std::process::exit(12);
                         }
                     }
                 }
                 window.set_focus();
+                #[cfg(target_os = "macos")]
+                if open_settings {
+                    deliver(&view, &json!({"event":"settings"}));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::Shortcut(event)) => {
+                if shortcut.matches(event.id()) {
+                    if let Some(input) = worker.as_mut().and_then(|child| child.stdin.as_mut()) {
+                        let down = event.state() == global_hotkey::HotKeyState::Pressed;
+                        let _ = writeln!(input, "{}", json!({"action":"shortcut", "down":down}));
+                    }
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::RestoreClipboard(change)) => {
+                if clipboard.as_ref().is_some_and(|old| old.change == change) {
+                    clipboard = None;
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::AccessProbe(restart)) => {
+                probing = false;
+                let notice = macos_paste::notice(restart);
+                if state["event"] == "state" && state["permission"] != notice {
+                    state["permission"] = json!(notice);
+                    deliver(&view, &state);
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::Worker(value)) if value["event"] == "paste" => {
+                if state["mode"] != "processing" || state["byKey"] != true {
+                    return;
+                }
+                drop(clipboard.take());
+                let result = match (value["text"].as_str(), paste_target.take()) {
+                    (Some(text), Some(pid)) => macos_paste::paste(text, pid),
+                    _ => Err("pasteTargetChanged"),
+                };
+                use macos_paste::Outcome;
+                match result {
+                    Ok(Outcome::Posted(saved)) => {
+                        let change = saved.change;
+                        clipboard = Some(saved);
+                        let proxy = proxy.clone();
+                        thread::spawn(move || {
+                            // The receiving application reads the pasteboard asynchronously.
+                            thread::sleep(std::time::Duration::from_secs(2));
+                            let _ = proxy.send_event(Message::RestoreClipboard(change));
+                        });
+                    }
+                    Ok(Outcome::Inserted) => {}
+                    Ok(Outcome::Unsupported) => paste_error = Some("pasteUnsupported"),
+                    Ok(Outcome::Copied) => deliver(&view, &json!({"event":"copied"})),
+                    Err(reason) => paste_error = Some(reason),
+                }
             }
             Event::UserEvent(Message::Worker(value)) => {
+                #[cfg(target_os = "macos")]
+                let value = {
+                    let mut value = value;
+                    if value["event"] == "state" {
+                        // Capture once, before recognition. Keep both focus checks
+                        // on the same live AppKit run loop, even for modifier hotkeys.
+                        if value["mode"] != "processing" {
+                            paste_target = None;
+                        } else if state["mode"] != "processing" && value["byKey"] == true {
+                            paste_target = macos_paste::frontmost_pid();
+                        }
+                        value["permission"] =
+                            json!(macos_paste::notice(state["permission"] == "pasteRestart"));
+                        if let Some(reason) = paste_error.take() {
+                            value["message"] = json!(reason);
+                        }
+                    }
+                    if value["event"] == "state" || value["event"] == "fatal" {
+                        let active = value["paused"] != true
+                            && matches!(
+                                value["mode"].as_str(),
+                                Some("ready" | "recording" | "processing")
+                            );
+                        let keys = if active {
+                            &value["config"]["keys"]
+                        } else {
+                            &Value::Null
+                        };
+                        if let Err(message) = shortcut.set(keys) {
+                            value["shortcutError"] = json!(message);
+                        }
+                    }
+                    value
+                };
                 if value["event"] == "state" || value["event"] == "fatal" {
+                    #[cfg(target_os = "macos")]
+                    menus.update(&value);
                     state = value.clone();
                     if view.is_none()
                         && (value["mode"] == "setup"
                             || value["mode"] == "error"
+                            || value["shortcutError"].is_string()
                             || value["event"] == "fatal")
                     {
                         let _ = proxy.send_event(Message::Show);
@@ -270,36 +519,110 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Event::UserEvent(Message::Command(line)) => {
                 if let Ok(cmd) = serde_json::from_str::<Value>(&line) {
+                    #[cfg(target_os = "macos")]
+                    if cmd["action"] == "refreshAccess" && state["event"] == "state" {
+                        let notice = macos_paste::notice(state["permission"] == "pasteRestart");
+                        if state["permission"] != notice {
+                            state["permission"] = json!(notice);
+                            deliver(&view, &state);
+                        }
+                        if !notice.is_empty() && cmd["probe"] == true && !probing {
+                            probing = true;
+                            let proxy = proxy.clone();
+                            thread::spawn(move || {
+                                let _ = proxy
+                                    .send_event(Message::AccessProbe(macos_paste::after_restart()));
+                            });
+                        }
+                        return;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if cmd["action"] == "save" {
+                        match shortcut.set(&cmd["keys"]) {
+                            Ok(()) => {
+                                deliver(&view, &json!({"event":"shortcutAccepted"}));
+                            }
+                            Err(message) => {
+                                deliver(&view, &json!({"event":"shortcutError","message":message}));
+                                return;
+                            }
+                        }
+                    }
+                    #[cfg(target_os = "macos")]
+                    if cmd["action"] == "requestAccess" {
+                        // macOS owns the dialog and chooses the appropriate settings pane.
+                        macos_paste::request_accessibility();
+                        return;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if cmd["action"] == "openMicrophone" {
+                        let url = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+                        if let Err(err) = Command::new("/usr/bin/open").arg(url).status() {
+                            eprintln!("Could not open System Settings: {err}");
+                        }
+                        return;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if cmd["action"] == "restart" && state["permission"] == "pasteRestart" {
+                        match macos::relaunch() {
+                            Ok(()) => {
+                                stop_worker(&mut worker);
+                                *flow = ControlFlow::Exit;
+                            }
+                            Err(err) => {
+                                eprintln!("Restart failed: {err}");
+                                deliver(&view, &json!({"event": "restartFailed"}));
+                            }
+                        }
+                        return;
+                    }
                     if cmd["action"] == "sync" {
                         deliver(&view, &state);
+                        #[cfg(target_os = "macos")]
+                        if open_settings {
+                            deliver(&view, &json!({"event":"settings"}));
+                        }
+                    } else if cmd["action"] == "settingsShown" {
+                        #[cfg(target_os = "macos")]
+                        {
+                            open_settings = false;
+                        }
                     } else if cmd["action"] == "quit" {
                         *flow = ControlFlow::Exit;
-                    } else {
-                        let _ = writeln!(worker.stdin.as_mut().unwrap(), "{cmd}");
+                    } else if let Some(input) =
+                        worker.as_mut().and_then(|child| child.stdin.as_mut())
+                    {
+                        let _ = writeln!(input, "{cmd}");
                     }
                 }
             }
             Event::UserEvent(Message::Exited) => {
                 if state["event"] != "fatal" {
                     state = json!({"event":"fatal","message":"Dictate worker stopped. Restart Dictate."});
+                    #[cfg(target_os = "macos")]
+                    menus.update(&state);
                     deliver(&view, &state);
                     if view.is_none() {
                         let _ = proxy.send_event(Message::Show);
                     }
                 }
             }
+            #[cfg(not(target_os = "macos"))]
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            }
-            | Event::UserEvent(Message::Quit) => *flow = ControlFlow::Exit,
-            Event::MainEventsCleared if can_hide && view.is_some() && window.is_minimized() => {
+            } => *flow = ControlFlow::Exit,
+            Event::UserEvent(Message::Quit) => *flow = ControlFlow::Exit,
+            Event::MainEventsCleared
+                if can_hide
+                    && view.is_some()
+                    && (window.is_minimized()
+                        || (cfg!(target_os = "macos") && !window.is_visible())) =>
+            {
                 hide(&window, &mut view, &mut worker);
             }
             Event::LoopDestroyed => {
-                drop(worker.stdin.take());
-                let _ = worker.kill();
-                let _ = worker.wait();
+                stop_worker(&mut worker);
             }
             _ => {}
         }

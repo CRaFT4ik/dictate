@@ -30,7 +30,22 @@ const labels = {
   more: ["Развернуть", "Expand"],
   less: ["Свернуть", "Collapse"],
   settings: ["Настройки", "Settings"],
+  proxy: ["Прокси SOCKS5", "SOCKS5 proxy"],
+  proxyAddress: ["Адрес и порт", "Host and port"],
+  proxyHint: [
+    "Для загрузки и обновления моделей после сохранения. Логин и пароль в адресе сохраняются открытым текстом.",
+    "Applies to model downloads and updates after saving. Credentials in the address are stored in plain text.",
+  ],
+  invalidProxy: ["Укажите адрес и порт от 1 до 65535, например 127.0.0.1:1080.", "Enter a host and port from 1 to 65535, e.g. 127.0.0.1:1080."],
   shortcut: ["Горячая клавиша", "Shortcut"],
+  autostart: ["Запускать при входе в систему", "Start at login"],
+  autostartUnavailable: ["Не удалось проверить автозапуск.", "Could not check login settings."],
+  autostartFailed: ["Не удалось изменить автозапуск. Проверьте права пользователя.", "Could not change login settings. Check your account permissions."],
+  invalidShortcut: ["Выберите сочетание с ⌃, ⌥ или ⌘, например ⌃⇧Space.", "Choose a shortcut with ⌃, ⌥ or ⌘, such as ⌃⇧Space."],
+  shortcutUnavailable: ["Это сочетание занято или недоступно. Выберите другое.", "Shortcut in use or unavailable. Choose another."],
+  copyFailed: ["Не удалось скопировать. Текст доступен в истории.", "Could not copy. The text is in history."],
+  toClipboard: ["затем ⌘V", "then ⌘V"],
+  toApp: ["автовставка", "auto-paste"],
   model: ["Модель распознавания", "Speech model"],
   language: ["Язык интерфейса", "Interface language"],
   history: ["История", "History"],
@@ -103,6 +118,8 @@ const labels = {
   ],
   sherpa: ["Русская речь. Лёгкая модель для процессора.", "Russian speech. Lightweight CPU model."],
   retry: ["Повторить", "Retry"],
+  restart: ["Перезапустить", "Restart"],
+  restartFailed: ["Не удалось перезапустить Dictate. Закройте приложение через ⌘Q и откройте снова.", "Couldn’t restart Dictate. Quit with ⌘Q and open it again."],
   short: [
     "Слишком короткая запись. Удерживайте клавиши чуть дольше.",
     "Recording too short. Hold the shortcut a little longer.",
@@ -116,10 +133,49 @@ const labels = {
   saveHint: ["В историю", "Save to history"],
   auto: ["Вставка по горячей клавише", "Paste via shortcut"],
 };
+const isMac = navigator.platform.includes("Mac");
+if (isMac) {
+  $("compute").querySelector('[value="gpu"]').remove();
+  labels.recordHintMac = ["Нажмите на микрофон для записи в историю", "Click the mic to record to history"];
+  labels.whisper = ["Мультиязычная модель для CPU.", "Multilingual CPU model."];
+  labels.gigaam = ["Русская речь. Распознавание на CPU.", "Russian speech. Runs on CPU."];
+  labels.hold = ["Удерживайте", "Hold"];
+  labels.requestAccess = ["Запросить доступ", "Request access"];
+  labels.openMicrophone = ["Микрофон", "Microphone"];
+  labels.pasteRestart = [
+    "Доступ выдан. Перезапустите Dictate, чтобы включить автовставку.",
+    "Access granted. Restart Dictate to enable automatic paste.",
+  ];
+  labels.micPermission = [
+    "Разрешите Dictate доступ к микрофону в Системных настройках → Конфиденциальность и безопасность.",
+    "Allow microphone access in System Settings → Privacy & Security.",
+  ];
+  labels.pasteTargetChanged = [
+    "Активное приложение сменилось или недоступно. Фраза сохранена в истории.",
+    "The active app changed or is unavailable. The text is in history.",
+  ];
+  labels.pasteClipboardChanged = [
+    "Буфер обмена изменился во время вставки. Фраза сохранена в истории.",
+    "The clipboard changed during paste. The text is in history.",
+  ];
+  labels.pasteHeld = [
+    "Клавиши всё ещё нажаты. Отпустите их и нажмите ⌘V.",
+    "Keys are still pressed. Release them and press ⌘V.",
+  ];
+  labels.pasteUnsupported = [
+    "Не удалось вставить текст в это поле. Текст в буфере, нажмите ⌘V.",
+    "Could not insert text into this field. Press ⌘V to paste from the clipboard.",
+  ];
+  labels.pastePermission = [
+    "macOS не разрешила этой копии Dictate управлять вводом. Текст копируется в буфер.",
+    "macOS has not allowed this copy of Dictate to control input. Text is copied to the clipboard.",
+  ];
+}
 let lang = 0,
   state = { mode: "waiting", history: [], config: {} },
   draft = [],
   binding = false,
+  openedSetup = false,
   toastTimer,
   lastHistory = null;
 const t = (k) => labels[k]?.[lang] ?? k;
@@ -127,12 +183,12 @@ const pad = (n) => String(n).padStart(2, "0");
 const duration = (s) => pad(Math.floor(s / 60)) + ":" + pad(Math.floor(s % 60));
 const keyName = (k) =>
   ({
-    ctrl: "Ctrl",
+    ctrl: isMac ? "⌃" : "Ctrl",
     ctrl_l: "Ctrl",
-    shift: "Shift",
-    alt: "Alt",
+    shift: isMac ? "⇧" : "Shift",
+    alt: isMac ? "⌥" : "Alt",
     space: "Space",
-    cmd: "Cmd",
+    cmd: isMac ? "⌘" : "Cmd",
     windows: "Win",
     right: "RMB",
     middle: "MMB",
@@ -284,9 +340,15 @@ function render() {
   $("prompt").textContent = t(
     loadPhase === "downloading" ? "downloading" : loadPhase === "local" ? "localModel" : mode,
   );
+  const shortcut = combo(c.keys).replaceAll(" ", "\u00a0");
+  let readyHint = t("startHint") + " " + shortcut;
+  if (isMac) {
+    const destination = state.permission ? "toClipboard" : "toApp";
+    readyHint = state.shortcutError ? t("recordHintMac") : t("hold") + " " + shortcut + " · " + t(destination);
+  }
   $("hint").textContent =
     mode === "ready"
-      ? t("startHint") + " " + combo(c.keys).replaceAll(" ", "\u00a0")
+      ? readyHint
       : rec
         ? t(state.byKey ? "release" : "recordHint")
         : t(
@@ -307,12 +369,18 @@ function render() {
     if (i) $("shortcut").append("+");
     element($("shortcut"), "kbd", keyName(key.key));
   }
-  $("alert").hidden = !message;
-  $("alert").querySelector("span").textContent = message ? t(message) : "";
+  const alert = message || state.shortcutError || state.permission;
+  $("alert").hidden = !alert;
+  $("alert").querySelector("span").textContent = alert ? t(alert) : "";
+  permissionAction($("alert"), alert, busy);
+  if ($("prefs").open) showAccessNotice();
   $("retry").hidden = mode !== "error" || !state.models;
-  $("dismiss").hidden = mode === "error";
+  $("dismiss").hidden = mode === "error" || !message;
   historyList();
-  if (mode === "setup" && !$("prefs").open) settings();
+  if (mode === "setup" && !openedSetup && !$("prefs").open) {
+    openedSetup = true;
+    settings();
+  }
   animate();
 }
 function settings() {
@@ -326,6 +394,13 @@ function settings() {
   }
   $("language").value = lang ? "en" : "ru";
   $("keep").checked = c.keep;
+  $("autostart").disabled = true;
+  $("autostartError").hidden = true;
+  $("keyError").hidden = !state.shortcutError;
+  $("keyError").textContent = t(state.shortcutError || "");
+  $("proxyAddress").value = (c.proxy || "").replace(/^socks5h?:\/\//i, "");
+  $("useProxy").checked = !!c.proxy;
+  updateProxyForm();
   $("preRoll").checked = !!c.pre_roll;
   $("compute").value = c.compute || "auto";
   populateDevices([]);
@@ -348,6 +423,7 @@ function showUpdate(status) {
   button.hidden = !["available", "failed"].includes(status);
   button.textContent = t(status === "failed" ? "retry" : "update");
   $("form").querySelector(".primary").disabled = status === "updating";
+  $("shortcutNotice").querySelector("button").disabled = status === "updating";
 }
 function checkSelectedModel() {
   showUpdate("");
@@ -357,15 +433,29 @@ $("updateModel").onclick = () => {
   showUpdate("updating");
   send("updateModel", { model: $("models").value });
 };
+function showAccessNotice() {
+  const notice = $("shortcutNotice");
+  notice.hidden = !state.permission;
+  if (!notice.hidden) {
+    notice.querySelector("span").textContent = t(state.permission);
+    permissionAction(notice, state.permission, updateState === "updating");
+  }
+}
 function syncForm() {
-  $("compute").disabled = state.models[$("models").value][0] === "sherpa";
+  $("compute").disabled = isMac || state.models[$("models").value][0] === "sherpa";
   if ($("compute").disabled) $("compute").value = "cpu";
   $("modelNote").textContent = t(state.models[$("models").value][0]);
+  showAccessNotice();
   $("privacy").textContent = t($("keep").checked ? "privacy" : "forget");
-  $("keys").textContent = binding ? t("listen") : combo(draft);
+  $("keys").textContent = binding ? (combo(modifiers) || t("listen")) : combo(draft);
   $("keys").classList.toggle("listening", binding);
 }
+let modifiers = [];
 $("keys").onclick = () => {
+  // WebKit on macOS does not necessarily focus a button when clicked.
+  if (isMac) $("keys").focus({ preventScroll: true });
+  $("keyError").hidden = true;
+  modifiers = [];
   binding = true;
   syncForm();
 };
@@ -383,7 +473,6 @@ function capture(e, mouse) {
     return;
   }
   const keys = [];
-  const mac = navigator.platform.includes("Mac");
   const win = navigator.platform.includes("Win");
   for (const [flag, key] of [
     ["ctrlKey", "ctrl"],
@@ -398,18 +487,39 @@ function capture(e, mouse) {
     if (!key) return;
     keys.push({ type: "mouse", key });
   } else {
-    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) {
+      if (isMac) {
+        modifiers = keys;
+        syncForm();
+      }
+      return;
+    }
     const key =
       { Space: "space", Enter: "enter", Tab: "tab", Backspace: "backspace" }[e.code] ||
-      (/^Key[A-Z]$/.test(e.code) && !mac ? e.code.slice(3).toLowerCase() : e.key.toLowerCase());
+      (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() :
+        /^Digit[0-9]$/.test(e.code) && isMac ? e.code.slice(5) : e.key.toLowerCase());
     if (!/^([a-z0-9а-яё]|f[1-9]|f1[0-9]|f2[0-4]|space|enter|tab|backspace)$/i.test(key)) return;
-    keys.push({ type: "keyboard", key });
+    const entry = { type: "keyboard", key };
+    if (isMac && /^(Key[A-Z]|Digit[0-9])$/.test(e.code)) entry.code = e.code;
+    keys.push(entry);
   }
   draft = keys;
   binding = false;
   syncForm();
 }
-$("keys").onkeydown = (e) => capture(e, false);
+if (isMac) {
+  document.addEventListener("keydown", (e) => capture(e, false), true);
+  document.addEventListener("keyup", (e) => {
+    if (!binding || !modifiers.length) return;
+    if (!["Control", "Shift", "Alt", "Meta"].includes(e.key)) return;
+    e.preventDefault();
+    draft = modifiers;
+    binding = false;
+    syncForm();
+  }, true);
+} else {
+  $("keys").onkeydown = (e) => capture(e, false);
+}
 $("keys").onmousedown = (e) => capture(e, true);
 $("keys").oncontextmenu = (e) => e.preventDefault();
 $("language").onchange = () => {
@@ -424,6 +534,7 @@ $("models").onchange = () => {
   checkSelectedModel();
 };
 $("keep").onchange = syncForm;
+let initialAutostart;
 let testing = false;
 function populateDevices(items) {
   const mic = $("microphone"),
@@ -485,9 +596,44 @@ $("microphone").onchange = () => {
   resetProbe();
 };
 
+function updateProxyForm() {
+  const input = $("proxyAddress");
+  $("proxyFields").hidden = !$("useProxy").checked;
+  input.type = input.value.includes("@") ? "password" : "text";
+  input.removeAttribute("aria-invalid");
+  $("proxyError").hidden = true;
+}
+$("useProxy").onchange = () => {
+  updateProxyForm();
+  if ($("useProxy").checked) $("proxyAddress").focus();
+};
+$("proxyAddress").oninput = updateProxyForm;
+function proxyValue() {
+  if (!$("useProxy").checked) return "";
+  const value = $("proxyAddress").value.trim();
+  if (/[\s?#\\]/.test(value)) return null;
+  try {
+    const url = new URL(value.includes("://") ? value : "socks5h://" + value);
+    if (!["socks5:", "socks5h:"].includes(url.protocol) || !url.hostname ||
+        !Number(url.port) || !["", "/"].includes(url.pathname)) return null;
+    return url.href.replace(/^socks5h?:/, "socks5h:").replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+}
 $("form").onsubmit = (e) => {
   e.preventDefault();
+  const proxy = proxyValue();
+  if (proxy === null) {
+    $("proxyError").hidden = false;
+    $("proxyAddress").setAttribute("aria-invalid", "true");
+    $("proxyAddress").focus();
+    return;
+  }
   send("save", {
+    proxy,
+    autostart: !$("autostart").disabled && $("autostart").checked !== initialAutostart
+      ? $("autostart").checked : undefined,
     microphone: $("microphone").value,
     compute: $("compute").value,
     model: $("models").value,
@@ -496,7 +642,7 @@ $("form").onsubmit = (e) => {
     pre_roll: $("preRoll").checked,
     locale: $("language").value,
   });
-  $("prefs").close();
+  if (!isMac) $("prefs").close();
 };
 $("prefs").onclose = () => {
   binding = false;
@@ -523,6 +669,22 @@ $("yes").onclick = () => {
   send("clear");
   $("confirm").close();
 };
+function permissionAction(notice, reason, busy) {
+  const button = notice.querySelector(".permissionAction");
+  const action = {
+    pastePermission: "requestAccess",
+    micPermission: "openMicrophone",
+    pasteRestart: "restart",
+  }[reason];
+  button.hidden = !isMac || !action;
+  if (button.hidden) return;
+  button.textContent = t(action);
+  button.disabled = busy;
+  button.onclick = () => {
+    if (action === "restart") button.disabled = true;
+    send(action);
+  };
+}
 $("retry").onclick = () => send("retry");
 $("dismiss").onclick = () => ($("alert").hidden = true);
 document.querySelectorAll(".close").forEach((el) => (el.onclick = () => el.closest("dialog").close()));
@@ -609,8 +771,32 @@ function animate() {
   if (!frame) frame = requestAnimationFrame(draw);
 }
 window.onresize = document.onvisibilitychange = animate;
+if (isMac) {
+  window.addEventListener("focus", () => send("refreshAccess", { probe: true }));
+  window.setInterval(() => {
+    if (!document.hidden && state.permission) send("refreshAccess");
+  }, 1500);
+}
 window.receive = (data) => {
-  if (data.event === "modelUpdate") {
+  if (data.event === "autostart") {
+    initialAutostart = data.enabled;
+    $("autostart").disabled = initialAutostart === null;
+    $("autostart").checked = !!initialAutostart;
+    $("autostartError").hidden = initialAutostart !== null;
+  } else if (data.event === "shortcutAccepted") {
+    $("prefs").close();
+  } else if (data.event === "shortcutError") {
+    $("keyError").textContent = t(data.message);
+    $("keyError").hidden = false;
+    $("keys").focus();
+  } else if (data.event === "restartFailed") {
+    const notice = $("prefs").open ? $("shortcutNotice") : $("alert");
+    notice.querySelector("span").textContent = t("restartFailed");
+    notice.querySelector(".permissionAction").hidden = true;
+  } else if (data.event === "settings") {
+    send("settingsShown");
+    $("settings").click();
+  } else if (data.event === "modelUpdate") {
     if ($("prefs").open && data.model === $("models").value) showUpdate(data.status);
   } else if (data.event === "devices") populateDevices(data.items);
   else if (data.event === "meter") meter(data.peak);
@@ -632,7 +818,7 @@ window.receive = (data) => {
   } else if (data.event === "state") {
     if (data.mode !== "recording") peak = 0;
     state = data;
-    locale(data.config.locale);
+    locale($("prefs").open ? $("language").value : data.config.locale);
     render();
   }
 };

@@ -5,11 +5,10 @@ import json
 import os
 import re
 import shutil
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import engine, model_cache
+from . import engine, model_cache, network
 
 
 @dataclass(frozen=True)
@@ -22,8 +21,7 @@ class Update:
 
 
 def _metadata(url):
-    request = urllib.request.Request(url, headers={"User-Agent": "Dictate/1.0"})
-    with urllib.request.urlopen(request, timeout=6) as response:
+    with network.open_url(url, timeout=6) as response:
         return json.load(response)
 
 

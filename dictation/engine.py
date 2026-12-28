@@ -157,13 +157,13 @@ def _sherpa_expected_stamp():
 def _download_verified(url, dst, size, sha):
     """Download with progress, check the hash, then move into place."""
     import hashlib
-    import urllib.request
+    from .network import open_url
 
     tmp = dst + ".part"
     digest = hashlib.sha256()
     label = os.path.basename(dst)
     got = 0
-    with urllib.request.urlopen(url, timeout=60) as resp, open(tmp, "wb") as out:
+    with open_url(url, timeout=60) as resp, open(tmp, "wb") as out:
         total = int(resp.headers.get("Content-Length") or size or 0)
         while True:
             chunk = resp.read(1 << 20)
