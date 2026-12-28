@@ -173,13 +173,10 @@ def speech():
     sh("svc data disable")
     time.sleep(2)
     wait(lambda: d.shell("ip route get 1.1.1.1").exit_code != 0, "offline routing")
-    print(sh("cat /proc/asound/cards"))
-    subprocess.run(["pactl", "list", "short", "sources"])
     d(description="Start dictation").click()
     d(text="Listening").must_wait()
     shot("recording")
 
-    print(sh("dumpsys audio | grep -iE 'silenced|recording config|ru.er_log.dictate' | tail -15"))
     inject()
     d(description="Stop recording").click()
     time.sleep(3)
