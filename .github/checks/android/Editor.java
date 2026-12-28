@@ -5,15 +5,39 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.EditText;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.text.InputType;
+import android.view.KeyEvent;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 public class Editor extends Activity {
+    private EditText plain, numeric, password;
+    private Button outside;
+
+    // Change input focus without moving the test cursor or opening the keyboard.
+    public boolean onKeyDown(int key, KeyEvent event) {
+        if (plain != null) {
+            switch (key) {
+                case KeyEvent.KEYCODE_F1: outside.requestFocus(); return true;
+                case KeyEvent.KEYCODE_F2:
+                    plain.requestFocus();
+                    plain.setSelection(7, 18);
+                    return true;
+                case KeyEvent.KEYCODE_F3: numeric.requestFocus(); return true;
+                case KeyEvent.KEYCODE_F4: password.requestFocus(); return true;
+            }
+        }
+        return super.onKeyDown(key, event);
+    }
+
     public void onCreate(Bundle state) {
         super.onCreate(state);
         EditText field = new EditText(this);
-        setContentView(field);
+
         if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            setContentView(field);
             Uri uri = getIntent().getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
             try (InputStream source = getContentResolver().openInputStream(uri)) {
                 String report = new String(source.readAllBytes(), StandardCharsets.UTF_8);
@@ -24,6 +48,23 @@ public class Editor extends Activity {
                 field.setText(e.toString());
             }
         } else {
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            plain = field;
+            numeric = new EditText(this);
+            numeric.setInputType(InputType.TYPE_CLASS_NUMBER);
+            numeric.setHint("Number");
+            password = new EditText(this);
+            password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setHint("Password");
+            outside = new Button(this);
+            outside.setFocusableInTouchMode(true);
+            outside.setText("Outside the editor");
+            panel.addView(plain);
+            panel.addView(numeric);
+            panel.addView(password);
+            panel.addView(outside);
+            setContentView(panel);
             field.setText("Before [selection] after");
             field.requestFocus();
             field.setSelection(7, 18);

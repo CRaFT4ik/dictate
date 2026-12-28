@@ -196,14 +196,23 @@ def speech():
 
 def overlay():
     assert "allow" in sh("appops get " + PACKAGE + " SYSTEM_ALERT_WINDOW")
-    d(text="Floating button").click()
-    wait(lambda: "FloatingButtonService" in sh("dumpsys activity services " + PACKAGE), "overlay service")
-    # UiAutomation suppresses other accessibility services. Disconnect it while
-    # exercising the real service, then use the visible button in the editor.
-    d.stop_uiautomator()
-    sh("settings put secure enabled_accessibility_services " + PACKAGE + "/.core.accessibility.PasteAccessibilityService")
-    sh("settings put secure accessibility_enabled 1")
+    # UiAutomation suppresses Android accessibility services. Enable the
+    # actual service, then return to Dictate so it refreshes permissions.
+    x, y = d(text="Floating button").center()
+
+    def connect_service():
+        d.stop_uiautomator()
+        sh("settings put secure enabled_accessibility_services " + PACKAGE +
+           "/.core.accessibility.PasteAccessibilityService")
+        sh("settings put secure accessibility_enabled 1")
+        time.sleep(2)
+
+    connect_service()
+    sh("input keyevent HOME")
+    sh("am start -W -n " + PACKAGE + "/.MainActivity")
     time.sleep(2)
+    sh(f"input tap {x} {y}")
+    wait(lambda: "FloatingButtonService" in sh("dumpsys activity services " + PACKAGE), "overlay service")
     sh("am start -W -n test.dictate.editor/.Editor")
     time.sleep(2)
 
@@ -212,12 +221,28 @@ def overlay():
         (EVIDENCE / (name + ".png")).write_bytes(png)
         return Image.open(io.BytesIO(png)).convert("RGB")
 
-    screen = capture("editor")
-    mint = [(i % screen.width, i // screen.width) for i, rgb in enumerate(screen.getdata())
-            if rgb == (129, 241, 197)]
-    assert len(mint) > 200, "missing floating microphone in the external editor"
+    def mic_pixels(name):
+        screen = capture(name)
+        return [(i % screen.width, i // screen.width) for i, rgb in enumerate(screen.getdata())
+                if rgb == (129, 241, 197)]
+
+    def focus(key):
+        sh("input keyevent KEYCODE_" + key)
+        time.sleep(1)
+
+    assert len(mic_pixels("editor")) > 200, "missing microphone over editor"
+    focus("F1")
+    assert not mic_pixels("no-focus"), "overlay over a non-editable control"
+    focus("F3")
+    assert len(mic_pixels("numeric")) > 200, "no microphone over a numeric field"
+    focus("F4")
+    assert not mic_pixels("password"), "overlay over a password"
+    focus("F2")
+    mint = mic_pixels("returned")
+    assert len(mint) > 200
+    print("Input focus, numeric editor, protected field and focus return verified")
     x, y = [round(sum(axis) / len(mint)) for axis in zip(*mint)]
-    # Move away from the editor text before recording. A drag must not
+    # Move the microphone before recording. A drag must not
     # start dictation, otherwise the next tap will finish it prematurely.
     sh(f"input swipe {x} {y} {x} {y - 200} 350")
     time.sleep(.6)
@@ -228,6 +253,17 @@ def overlay():
     previous_y = y
     x, y = [round(sum(axis) / len(moved_mint)) for axis in zip(*moved_mint)]
     assert y < previous_y - 100
+    sh(f"input tap {x} {y}")
+    time.sleep(.8)
+    def recording(frame):
+        return sum(1 for r, g, b in frame.getdata() if r > 240 and 120 < g < 170 and b < 150) > 250
+
+    assert recording(capture("before-blur"))
+    focus("F1")
+    assert not recording(capture("after-blur")) and not mic_pixels("hidden")
+    focus("F2")
+    assert len(mic_pixels("idle-again")) > 200, "recording did not cancel on focus change"
+    print("Capture cancelled when the original field lost focus")
     sh(f"input tap {x} {y}")
     time.sleep(1)
     inject()
@@ -251,7 +287,7 @@ def overlay():
     # cover the checkbox at the position to which it was dragged.
     assert sum(controls.getpixel(point) == (129, 241, 197) for point in moved_mint) < 50
     d(text="Tap to start and stop").click()
-    d(textStartsWith="Hold to dictate").must_wait()
+    d(textContains="hold to record").must_wait()
     for title in ["Size", "Transparency"]:
         slider = d(description=title)
         slider.must_wait()
@@ -263,8 +299,9 @@ def overlay():
     d.press("back")
     time.sleep(.8)
     # The same window should resize in place and use the new mode immediately.
+    connect_service()
     sh("am start -W -n test.dictate.editor/.Editor")
-    time.sleep(1)
+    time.sleep(2)
     screen = capture("custom-editor")
     # Find the tinted border over the editor's light background near the right edge.
     w, h = screen.size
@@ -277,9 +314,11 @@ def overlay():
                              str(x), str(y), str(x), str(y), "3500"])
     time.sleep(1)
     active = capture("held")
-    assert sum(1 for r, g, b in active.getdata() if r > 240 and 120 < g < 170 and b < 150) > 250
+    assert recording(active)
     hold.wait(timeout=8)
     print("Live resizing, transparency and hold mode verified")
+    sh("settings delete secure enabled_accessibility_services")
+    d.start_uiautomator()
     sh("appops set " + PACKAGE + " SYSTEM_ALERT_WINDOW deny")
     sh("pm revoke " + PACKAGE + " android.permission.RECORD_AUDIO")
     time.sleep(1)
@@ -287,7 +326,7 @@ def overlay():
     d(text="Allow microphone").must_wait()
     assert "FloatingButtonService" not in sh("dumpsys activity services " + PACKAGE)
     d(description="Settings").click()
-    d(textStartsWith="Hold to dictate").must_wait()
+    d(textContains="hold to record").must_wait()
     assert not d(text="60 dp").exists and not d(text="0%").exists
     shot("restored")
     print("Permission revocation and preference persistence verified")
