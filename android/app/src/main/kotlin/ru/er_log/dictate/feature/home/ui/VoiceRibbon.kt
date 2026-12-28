@@ -35,8 +35,7 @@ internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, 
                         frame++
                     }
                 }
-                if (animate && !live && !busy) kotlinx.coroutines.delay(24L)
-                else if (live || busy && animate) kotlinx.coroutines.delay(1L)
+                if (!live || !animate) kotlinx.coroutines.delay(24L)
             } while (animate || live)
         }
     }
@@ -57,6 +56,23 @@ internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, 
 
 private class Ribbon {
     private val curve = Path()
+    // Only the phase changes between layers. Cache the spatial sin/cos terms
+    // and apply the angle addition formula once per point without trig calls.
+    private class Harmonic(frequency: Double) {
+        private val sine = DoubleArray(181) { sin(it / 180.0 * frequency) }
+        private val cosine = DoubleArray(181) { cos(it / 180.0 * frequency) }
+        private var c = 1.0
+        private var s = 0.0
+        fun shift(angle: Double) {
+            c = cos(angle)
+            s = sin(angle)
+        }
+        operator fun get(i: Int) = sine[i] * c + cosine[i] * s
+    }
+    private val low = Harmonic(13.0)
+    private val middle = Harmonic(24.0)
+    private val high = Harmonic(39.0)
+    private val detail = Harmonic(19.0)
     private val envelope = DoubleArray(181) { sin(PI * it / 180).pow(1.6) }
     var phase = 0.0
     var energy = 0.0
@@ -64,11 +80,14 @@ private class Ribbon {
     fun path(layer: Double, width: Float, height: Float): Path {
         curve.reset()
         val f = layer + (layer - 0.5) * energy * 0.28
+        low.shift(1.8 + 1.85 * f + phase * .82)
+        middle.shift(-2.8 * f - phase * .76)
+        high.shift(phase * .5 + 3 * f)
+        detail.shift(-3 * f + phase * .55)
         for (i in envelope.indices) {
             val x = i / 180.0
-            val v = sin(x * 13 + 1.8 + 1.85 * f + phase * 0.82) * 0.58 +
-                sin(x * 24 - 2.8 * f - phase * 0.76) * 0.38 + sin(x * 39 + phase * 0.5 + 3 * f) * 0.14
-            val ripple = sin(x * 19 - 3 * f + phase * 0.55) * 0.1
+            val v = low[i] * .58 + middle[i] * .38 + high[i] * .14
+            val ripple = detail[i] * .1
             val offset = (0.055 + 0.42 * energy) * (envelope[i] * v + ripple)
             val delta = if (abs(offset) <= 0.38) offset
                 else sign(offset) * (0.38 + 0.09 * tanh((abs(offset) - 0.38) / 0.09))

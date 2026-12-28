@@ -37,7 +37,12 @@ private class EnglishEngine(dir: File) : SpeechEngine {
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val stream = recognizer.createStream()
         try {
+            var silence = 0
             for (samples in audio) {
+                // A slow decoder should not build a backlog of digital silence.
+                // Keep up to a second for context and never discard non-zero samples.
+                silence = if (samples.all { it == 0f }) silence + samples.size else 0
+                if (silence > SAMPLE_RATE) continue
                 stream.acceptWaveform(samples, SAMPLE_RATE)
                 while (recognizer.isReady(stream)) {
                     currentCoroutineContext().ensureActive()
@@ -46,7 +51,8 @@ private class EnglishEngine(dir: File) : SpeechEngine {
                 }
             }
             // Flush right context so the last word survives an immediate release.
-            stream.acceptWaveform(FloatArray(SAMPLE_RATE * 4 / 5), SAMPLE_RATE)
+            val padding = SAMPLE_RATE * 4 / 5 - silence
+            if (padding > 0) stream.acceptWaveform(FloatArray(padding), SAMPLE_RATE)
             stream.inputFinished()
             while (recognizer.isReady(stream)) recognizer.decode(stream)
             return recognizer.getResult(stream).text.trim()

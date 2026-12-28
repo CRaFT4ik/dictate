@@ -43,6 +43,13 @@ public class Editor extends Activity {
             Uri uri = getIntent().getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
             try (InputStream source = getContentResolver().openInputStream(uri)) {
                 String report = new String(source.readAllBytes(), StandardCharsets.UTF_8);
+                // Only numeric timings from the test recordings may enter the CI log.
+                java.util.regex.Matcher timings = java.util.regex.Pattern.compile(
+                    "Recognition succeeded (Studio|Overlay) in ([0-9]+) ms after stop"
+                ).matcher(report);
+                while (timings.find()) {
+                    android.util.Log.i("DictateTiming", timings.group(1) + " stop-to-result " + timings.group(2) + " ms");
+                }
                 field.setText(report.contains("[FATAL]") && report.contains(" at ") &&
                               report.contains("Android " + android.os.Build.VERSION.RELEASE) && !report.contains("one zero zero")
                               ? "Crash report verified" : "Missing crash details");

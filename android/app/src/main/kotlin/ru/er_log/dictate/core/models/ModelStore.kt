@@ -1,6 +1,8 @@
 package ru.er_log.dictate.core.models
 
 import android.content.Context
+import android.os.SystemClock
+import ru.er_log.dictate.core.diagnostics.Journal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,7 +67,13 @@ internal class ModelStore(context: Context) {
 
     suspend fun <T> recognize(block: suspend (SpeechEngine) -> T): T? = lock.withLock {
         val active = state.value.active ?: return@withLock null
-        val model = loaded ?: SpeechEngine.load(active, File(root, active.id)).also { loaded = it }
+        val model = loaded ?: run {
+            val start = SystemClock.elapsedRealtime()
+            SpeechEngine.load(active, File(root, active.id)).also {
+                loaded = it
+                Journal.event("Decoder ready ${active.name} in ${SystemClock.elapsedRealtime() - start} ms")
+            }
+        }
         block(model)
     }
 }

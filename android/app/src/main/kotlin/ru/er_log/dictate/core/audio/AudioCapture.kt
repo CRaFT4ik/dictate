@@ -40,6 +40,7 @@ internal class AudioCapture(private val context: Context) {
 
     @android.annotation.SuppressLint("MissingPermission")
     private fun record(send: (FloatArray) -> Boolean): Int {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
         val channel = AudioFormat.CHANNEL_IN_MONO
         val format = AudioFormat.ENCODING_PCM_16BIT
         val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, format)

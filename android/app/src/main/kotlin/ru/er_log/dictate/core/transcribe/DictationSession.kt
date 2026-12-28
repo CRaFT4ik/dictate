@@ -56,6 +56,25 @@ internal class DictationSession(
     private val vibrate = settings.vibrateOnRecord.catch { emit(false) }
         .stateIn(scope, SharingStarted.Eagerly, true)
 
+    init {
+        // Load the selected native model before the first microphone packet. The store
+        // serializes warmup, recognition and model removal, including rapid switches.
+        scope.launch(Dispatchers.IO) {
+            models.library.map { it.active }.distinctUntilChanged().collect { active ->
+                if (active == null) return@collect
+                try {
+                    models.recognize { Unit }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Journal.event("Model warmup failed", e)
+                } catch (e: LinkageError) {
+                    Journal.event("Native decoder unavailable", e)
+                }
+            }
+        }
+    }
+
     fun clearHistory() { recent.value = emptyList() }
 
     fun start(source: Source) {
@@ -112,6 +131,7 @@ internal class DictationSession(
     fun finish(source: Source, discard: Boolean = false) {
         val current = state.value ?: return
         if (current.source != source || current.processing) return
+        val stopTime = SystemClock.elapsedRealtime()
         Journal.event(if (discard) "Recording cancelled" else "Recording finished")
         state.value = current.copy(processing = true)
         scope.launch {
@@ -128,7 +148,7 @@ internal class DictationSession(
                 samples.close()
                 when (val result = checkNotNull(decoder).await()) {
                     is TranscribeResult.Success -> {
-                        Journal.event("Recognition succeeded")
+                        Journal.event("Recognition succeeded ${current.source} in ${SystemClock.elapsedRealtime() - stopTime} ms after stop")
                         recent.value = (listOf(Phrase(result.text, System.currentTimeMillis())) + recent.value).take(30)
                         current.target?.let { deliver(result.text, it) }
                         try {

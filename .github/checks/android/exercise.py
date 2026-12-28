@@ -165,6 +165,8 @@ def models():
     vibration = sh("dumpsys vibrator_manager | grep -i dictate || true")
     print("Vibration service history:", vibration[-550:])
     inject("russian.wav")
+    d(textContains="похвал").must_wait(timeout=15)
+    shot("russian-preview")
     d(description="Stop recording").click()
     d(description="Start dictation").must_wait(timeout=60)
     d.swipe(.5, .82, .5, .13, .45)
@@ -402,6 +404,9 @@ def report():
     d(text="Share diagnostic log").click()
     d(text="Fixture").click()
     d(text="Crash report verified").must_wait()
+    timings = sh("logcat -d -s DictateTiming:I")
+    print(timings)
+    assert timings.count("Studio stop-to-result") >= 2 and "Overlay stop-to-result" in timings
     print("Crash report exported and read by the test editor")
 
 
