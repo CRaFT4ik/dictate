@@ -101,8 +101,12 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.model_help), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (jobs == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                return@Column
+            }
             SpeechModel.entries.forEach { model ->
-                ModelCard(model, library, jobs?.get(model),
+                ModelCard(model, library, jobs[model],
                     download = {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

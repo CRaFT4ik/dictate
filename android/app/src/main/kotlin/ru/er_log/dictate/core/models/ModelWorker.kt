@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.text.format.Formatter
+import androidx.work.WorkInfo
+import kotlinx.coroutines.flow.combine
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -34,6 +37,25 @@ import javax.net.ssl.HttpsURLConnection
 
 internal const val MODEL_SCREEN = "ru.er_log.dictate.MODELS"
 private const val CHANNEL = "speech_models"
+
+internal fun modelJobs(context: Context) = combine(SpeechModel.entries.map {
+    WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(it.workName)
+}) { groups ->
+    SpeechModel.entries.mapIndexedNotNull { i, model ->
+        val jobs = groups[i]
+        val job = jobs.firstOrNull { !it.state.isFinished } ?: jobs.firstOrNull()
+        job?.let { model to it }
+    }.toMap()
+}
+
+internal fun SpeechModel.progressLabel(context: Context, job: WorkInfo): String =
+    if (job.state != WorkInfo.State.RUNNING) context.getString(R.string.model_wait)
+    else progressLabel(context, job.progress.getInt("percent", 0), job.progress.getLong("bytes", 0L))
+
+private fun SpeechModel.progressLabel(context: Context, percent: Int, bytes: Long): String =
+    if (percent == 100) context.getString(R.string.model_installing)
+    else context.getString(R.string.model_progress, percent, Formatter.formatShortFileSize(context, bytes),
+        Formatter.formatShortFileSize(context, archiveBytes))
 
 internal fun WorkManager.download(model: SpeechModel) {
     val request = OneTimeWorkRequestBuilder<ModelWorker>()
@@ -83,7 +105,7 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
 
             suspend fun report(percent: Int, bytes: Long) {
                 val unpack = percent == 100
-                val caption = if (unpack) context.getString(R.string.model_installing) else "$percent%"
+                val caption = model.progressLabel(context, percent, bytes)
                 val notification = builder.setContentText(caption).setProgress(100, percent, unpack).build()
                 val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
                 setForeground(ForegroundInfo(model.notificationId, notification, type))

@@ -21,6 +21,7 @@ import ru.er_log.dictate.core.accessibility.PasteController
 import ru.er_log.dictate.core.accessibility.PasteResult
 import ru.er_log.dictate.core.audio.AudioCapture
 import ru.er_log.dictate.core.models.ModelStore
+import ru.er_log.dictate.core.models.progressLabel
 import ru.er_log.dictate.core.prefs.SettingsStore
 import ru.er_log.dictate.feature.stats.data.RecognitionLogger
 
@@ -79,7 +80,18 @@ internal class DictationSession(
 
     fun start(source: Source) {
         if (state.value != null) return
-        if (models.library.value.active == null) return notify(R.string.model_required)
+        if (models.library.value.active == null) {
+            scope.launch {
+                val jobs = models.downloads.filterNotNull().first()
+                val download = jobs.entries.firstOrNull { !it.value.state.isFinished }
+                if (download != null) {
+                    val (model, job) = download
+                    Toast.makeText(context, model.language + " · " + model.progressLabel(context, job),
+                        Toast.LENGTH_SHORT).show()
+                } else notify(if (models.library.value.active == null) R.string.model_required else R.string.ready)
+            }
+            return
+        }
         val target = if (source == Source.Overlay) PasteAccessibilityService.target.value ?: return else null
         val current = Capture(source, SystemClock.elapsedRealtime(), target = target)
         if (vibrate.value) pulse()

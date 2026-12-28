@@ -32,7 +32,6 @@ internal fun OverlayControls(style: OverlayPreferences, enabled: Boolean, toggle
             verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.overlay_title), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, color = colors.primary)
-            Switch(checked = enabled, onCheckedChange = null)
             Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(size).alpha(alpha).padding(2.dp).background(Color(0xF5123834), CircleShape),
                     contentAlignment = Alignment.Center) {
@@ -41,6 +40,7 @@ internal fun OverlayControls(style: OverlayPreferences, enabled: Boolean, toggle
                     }
                 }
             }
+            Switch(checked = enabled, onCheckedChange = null)
         }
         Row(Modifier.fillMaxWidth().toggleable(style.tapToToggle, role = Role.Checkbox,
             onValueChange = { change(style.copy(tapToToggle = it)) }).padding(horizontal = 18.dp, vertical = 10.dp),

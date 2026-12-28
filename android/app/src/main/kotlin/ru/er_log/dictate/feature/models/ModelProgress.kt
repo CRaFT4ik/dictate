@@ -1,6 +1,5 @@
 package ru.er_log.dictate.feature.models
 
-import android.text.format.Formatter
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -16,8 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import kotlinx.coroutines.flow.combine
+import ru.er_log.dictate.core.models.progressLabel
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
@@ -26,17 +24,7 @@ import ru.er_log.dictate.core.models.SpeechModel
 // Keep observing the same unique jobs across navigation and process recreation.
 @Composable
 internal fun rememberModelJobs(): Map<SpeechModel, WorkInfo>? {
-    val context = LocalContext.current
-    val jobs by remember(context) {
-        val work = WorkManager.getInstance(context)
-        combine(SpeechModel.entries.map { work.getWorkInfosForUniqueWorkFlow(it.workName) }) { groups ->
-            SpeechModel.entries.mapIndexedNotNull { i, model ->
-                val jobs = groups[i]
-                val job = jobs.firstOrNull { !it.state.isFinished } ?: jobs.firstOrNull()
-                job?.let { model to it }
-            }.toMap()
-        }
-    }.collectAsStateWithLifecycle(initialValue = null)
+    val jobs by koinInject<ModelStore>().downloads.collectAsStateWithLifecycle()
     return jobs
 }
 
@@ -50,7 +38,6 @@ internal fun WorkInfo.failureMessage() = when (outputData.getString("error")) {
 @Composable
 internal fun ModelProgress(model: SpeechModel, job: WorkInfo, cancel: (() -> Unit)? = null) {
     val context = LocalContext.current
-    fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     val percent = job.progress.getInt("percent", 0)
     val waiting = job.state != WorkInfo.State.RUNNING
     if (waiting || percent == 100) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -59,12 +46,7 @@ internal fun ModelProgress(model: SpeechModel, job: WorkInfo, cancel: (() -> Uni
         LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        val label = when {
-            waiting -> stringResource(R.string.model_wait)
-            percent == 100 -> stringResource(R.string.model_installing)
-            else -> stringResource(R.string.model_progress, percent, size(job.progress.getLong("bytes", 0L)),
-                size(model.archiveBytes))
-        }
+        val label = model.progressLabel(context, job)
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
         if (cancel != null) TextButton(onClick = cancel) { Text(stringResource(R.string.model_cancel)) }
     }

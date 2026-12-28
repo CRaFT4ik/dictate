@@ -6,6 +6,10 @@ import ru.er_log.dictate.core.diagnostics.Journal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,6 +19,11 @@ internal data class Library(val installed: Set<SpeechModel>, val active: SpeechM
 
 /** The decoder must be closed before its files are removed or its language changes. */
 internal class ModelStore(context: Context) {
+    // One observer for all screens. A background tap can request a fresh snapshot too.
+    val downloads = modelJobs(context).stateIn(
+        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000, replayExpirationMillis = 0), null
+    )
     val root = context.noBackupFilesDir
     private val preferences = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val lock = Mutex()

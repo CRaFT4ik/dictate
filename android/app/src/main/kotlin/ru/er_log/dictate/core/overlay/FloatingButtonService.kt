@@ -33,6 +33,8 @@ import kotlin.math.roundToInt
 import ru.er_log.dictate.core.prefs.SettingsStore
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import org.koin.android.ext.android.inject
 import ru.er_log.dictate.MainActivity
@@ -95,6 +97,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     view.visibility = View.INVISIBLE
                     manager.addView(view, params)
                     button = view
+                    starting = false
                     running.value = true
                     Journal.event("Overlay attached")
                     PasteAccessibilityService.target.collect { field ->
@@ -162,6 +165,7 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
     }
 
     override fun onDestroy() {
+        starting = false
         running.value = false
         button?.let {
             session.finish(Source.Overlay, discard = true)
@@ -190,25 +194,32 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         private val running = MutableStateFlow(false)
         val isRunning = running.asStateFlow()
 
-        fun allowed(context: Context) = Settings.canDrawOverlays(context) &&
+        private fun allowed(context: Context) = PasteAccessibilityService.holder.get() != null &&
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
-            PasteAccessibilityService.holder.get() != null
+            Settings.canDrawOverlays(context)
 
         fun enabled(context: Context) =
             context.getSharedPreferences("setup", MODE_PRIVATE).getBoolean("overlay", true)
 
         fun setEnabled(context: Context, value: Boolean) {
             context.getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean("overlay", value).apply()
-            reconcile(context)
+            reconcile(context, value && allowed(context))
         }
 
-        fun reconcile(context: Context) {
-            val enable = enabled(context) && allowed(context)
-            if (enable && running.value) return
+        internal suspend fun onResume(context: Context) {
+            val allowed = withContext(Dispatchers.IO) { allowed(context) }
+            reconcile(context, allowed && enabled(context))
+        }
+
+        private var starting = false
+
+        private fun reconcile(context: Context, enable: Boolean) {
+            if (enable == (running.value || starting)) return
             val intent = Intent(context, FloatingButtonService::class.java)
             try {
                 if (!enable) context.stopService(intent)
                 else ContextCompat.startForegroundService(context, intent)
+                starting = enable
             } catch (e: RuntimeException) {
                 Journal.event("Overlay request denied", e)
                 Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()

@@ -55,7 +55,12 @@ internal fun rememberPermissionRequest(vm: PermissionsViewModel): (Permission) -
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
     help?.let { permission ->
-        PermissionHelpSheet(permission, onDismiss = { help = null }, onOpenSettings = { vm.openSettings(permission) })
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        if (state.statuses[permission] == PermissionStatus.GRANTED) {
+            LaunchedEffect(permission) { help = null }
+        } else {
+            PermissionHelpSheet(permission, onDismiss = { help = null }, onOpenSettings = { vm.openSettings(permission) })
+        }
     }
     return { permission ->
         when {
@@ -103,8 +108,11 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     val grant = rememberPermissionRequest(vm)
     val colors = MaterialTheme.colorScheme
-    val jobs = rememberModelJobs() ?: return
-    if (state.statuses.isEmpty()) return
+    val jobs = rememberModelJobs()
+    if (jobs == null || state.statuses.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
     val downloading = jobs.values.any { !it.state.isFinished }
     val missing = state.missing()
     val step = when {

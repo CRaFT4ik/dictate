@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import java.util.Date
 @Composable
 internal fun RecentPhrases(session: DictationSession) {
     val context = LocalContext.current
+    val clock = remember(context, LocalConfiguration.current) { DateFormat.getTimeFormat(context) }
     val phrases by session.history.collectAsStateWithLifecycle()
     // Only animate new results. Returning from Settings should preserve the existing list.
     val initial = remember { phrases.map { it.timestamp }.toSet() }
@@ -61,7 +63,7 @@ internal fun RecentPhrases(session: DictationSession) {
                                 Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                                     Text(phrase.text, Modifier.padding(top = 8.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(DateFormat.getTimeFormat(context).format(Date(phrase.timestamp)),
+                                        Text(remember(clock, phrase.timestamp) { clock.format(Date(phrase.timestamp)) },
                                             Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
                                         TextButton(onClick = {
                                             context.getSystemService(ClipboardManager::class.java)

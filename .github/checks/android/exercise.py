@@ -264,6 +264,14 @@ def overlay():
     assert not mic_pixels("no-focus"), "overlay over a non-editable control"
     focus("F3")
     assert len(mic_pixels("numeric")) > 200, "no microphone over a numeric field"
+    sh("input text 123456789012345678901234567890")
+    deleting = subprocess.Popen(["adb", "-s", "emulator-5554", "shell",
+                                 "for i in 1 2 3 4 5 6 7 8 9 10; do input keyevent DEL DEL DEL; sleep .08; done"])
+    try:
+        for i in range(3):
+            assert len(mic_pixels(f"delete-{i}")) > 200, "microphone vanished while deleting"
+    finally:
+        assert deleting.wait(timeout=15) == 0
     focus("F4")
     assert not mic_pixels("password"), "overlay over a password"
     focus("F2")

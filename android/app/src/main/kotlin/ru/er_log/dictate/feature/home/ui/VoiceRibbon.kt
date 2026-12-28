@@ -18,9 +18,8 @@ import kotlin.math.*
 internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mesh = remember { Ribbon() }
-    var frame by remember { mutableIntStateOf(0) }
     LaunchedEffect(lifecycle, live, busy) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var last = 0L
             val animate = ValueAnimator.areAnimatorsEnabled()
             do {
@@ -32,7 +31,6 @@ internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, 
                         mesh.energy += (target - mesh.energy) *
                             (1 - exp(-dt / if (target > mesh.energy) 0.038 else 0.34))
                         if (animate) mesh.phase += dt * (if (busy) 1.8 else 0.62 + 1.55 * mesh.energy)
-                        frame++
                     }
                 }
                 if (!live || !animate) kotlinx.coroutines.delay(24L)
@@ -42,7 +40,6 @@ internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, 
     val gradient = remember { Brush.horizontalGradient(listOf(Color(0x3360D7CD), Color(0xFF63DFDE),
         Color(0xFFA0FFCD), Color(0xFF54E2B9), Color(0x3340C0BD))) }
     Canvas(modifier) {
-        if (frame == 0) return@Canvas
         val thin = Stroke(0.82.dp.toPx(), cap = StrokeCap.Round)
         val thick = Stroke(1.45.dp.toPx(), cap = StrokeCap.Round)
         for (i in 0..32) {
@@ -74,10 +71,13 @@ private class Ribbon {
     private val high = Harmonic(39.0)
     private val detail = Harmonic(19.0)
     private val envelope = DoubleArray(181) { sin(PI * it / 180).pow(1.6) }
-    var phase = 0.0
-    var energy = 0.0
+    // Draw the initial shape even while navigation pauses the animation clock.
+    var phase by mutableDoubleStateOf(0.0)
+    var energy by mutableDoubleStateOf(0.0)
 
     fun path(layer: Double, width: Float, height: Float): Path {
+        val energy = this.energy
+        val phase = this.phase
         curve.reset()
         val f = layer + (layer - 0.5) * energy * 0.28
         low.shift(1.8 + 1.85 * f + phase * .82)

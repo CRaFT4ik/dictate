@@ -42,7 +42,7 @@ class PasteAccessibilityService : AccessibilityService() {
                 while (isActive) {
                     val previous = focused.value
                     val next = withContext(Dispatchers.IO) {
-                        focusedInput()?.let { node ->
+                        stableInput(previous)?.let { node ->
                             previous?.takeIf { it.matches(node) } ?: InputTarget(node.windowId, node.hashCode())
                         }
                     }
@@ -58,23 +58,49 @@ class PasteAccessibilityService : AccessibilityService() {
         }
     }
 
-    internal fun focusedInput(): Node? {
-        if (!getSystemService(PowerManager::class.java).isInteractive ||
-            getSystemService(KeyguardManager::class.java).isKeyguardLocked) return null
-        return try {
-            findFocus(Node.FOCUS_INPUT)?.takeIf { node ->
-                node.isFocused && node.isVisibleToUser && node.isEnabled && !node.isPassword &&
-                    (node.isEditable || node.actionList.any { it.id == Node.ACTION_SET_TEXT })
+    private fun unlocked() = getSystemService(PowerManager::class.java).isInteractive &&
+        !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun Node.acceptsText() = isFocused && isVisibleToUser && isEnabled && !isPassword &&
+        (isEditable || actionList.any { it.id == Node.ACTION_SET_TEXT })
+
+    // Insertion always checks the live editor without waiting for a focus recovery.
+    internal fun focusedInput(): Node? = try {
+        if (unlocked()) findFocus(Node.FOCUS_INPUT)?.takeIf { it.acceptsText() } else null
+    } catch (_: IllegalStateException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    }
+
+    // An IME editing a selection can briefly invalidate the accessibility snapshot.
+    // Retry only an absent node in the same window, never a known ineligible field.
+    private suspend fun stableInput(previous: InputTarget?): Node? {
+        try {
+            for (attempt in 0..3) {
+                if (!unlocked()) return null
+                val node = findFocus(Node.FOCUS_INPUT)
+                if (node != null) return node.takeIf { it.acceptsText() }
+                if (previous == null || attempt == 3 || rootInActiveWindow?.windowId != previous.window) return null
+                delay(60)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IllegalStateException) {
-            null
+            return null
         } catch (_: SecurityException) {
-            null
+            return null
         }
+        return null
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (focused.subscriptionCount.value > 0) changes.trySend(Unit)
+        if (focused.subscriptionCount.value == 0) return
+        // Cursor motion in the current editor is not a focus transition. The periodic
+        // check still covers editors that omit focus events.
+        if (event != null && event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED &&
+            !event.isPassword && event.windowId == focused.value?.window) return
+        changes.trySend(Unit)
     }
 
     private fun disconnect() {

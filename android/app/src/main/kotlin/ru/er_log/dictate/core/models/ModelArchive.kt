@@ -8,8 +8,15 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal fun SpeechModel.isComplete(directory: File) =
-    files.all { File(directory, it).length() > 0 } && files.sumOf { File(directory, it).length() } == diskBytes
+internal fun SpeechModel.isComplete(directory: File): Boolean {
+    var total = 0L
+    for (name in files) {
+        val length = File(directory, name).length()
+        if (length == 0L) return false
+        total += length
+    }
+    return total == diskBytes
+}
 
 // Only a verified archive may reach the installer. Keep it outside the live model.
 internal suspend fun downloadArchive(

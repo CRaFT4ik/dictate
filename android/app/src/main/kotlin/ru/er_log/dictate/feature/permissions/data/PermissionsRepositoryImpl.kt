@@ -15,19 +15,28 @@ import android.view.accessibility.AccessibilityManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import android.content.ComponentName
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
+import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.feature.permissions.domain.Permission
 import ru.er_log.dictate.feature.permissions.domain.PermissionStatus
 import ru.er_log.dictate.feature.permissions.domain.PermissionsRepository
 
 public class PermissionsRepositoryImpl(private val context: Context) : PermissionsRepository {
 
-    private val _state = MutableStateFlow(computeStatuses())
+    private val refreshes = MutableStateFlow(0L)
 
-    override fun observe(): Flow<Map<Permission, PermissionStatus>> = _state.asStateFlow()
+    override fun observe(): Flow<Map<Permission, PermissionStatus>> =
+        combine(refreshes, PasteAccessibilityService.connected) { _, _ -> computeStatuses() }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
 
     override fun refresh() {
-        _state.value = computeStatuses()
+        refreshes.update { it + 1 }
     }
 
     override fun openSettings(permission: Permission) {
@@ -66,11 +75,24 @@ public class PermissionsRepositoryImpl(private val context: Context) : Permissio
     private fun overlayStatus(): PermissionStatus =
         if (Settings.canDrawOverlays(context)) PermissionStatus.GRANTED else PermissionStatus.DENIED
 
-    private fun accessibilityStatus(): PermissionStatus {
-        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        val service = android.content.ComponentName(context, ru.er_log.dictate.core.accessibility.PasteAccessibilityService::class.java)
-        val enabled = am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-            .any { android.content.ComponentName.unflattenFromString(it.id) == service }
-        return if (enabled) PermissionStatus.GRANTED else PermissionStatus.DENIED
+    private fun accessibilityStatus() =
+        if (accessibilityEnabled(context)) PermissionStatus.GRANTED else PermissionStatus.DENIED
+}
+
+// A configured service can still be waiting for Android to bind it after an update.
+// Only the live service is allowed to insert text or start the overlay.
+internal fun accessibilityEnabled(context: Context): Boolean {
+    if (PasteAccessibilityService.connected.value) return true
+    val service = ComponentName(context, PasteAccessibilityService::class.java)
+    val configured = try {
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+    } catch (_: SecurityException) {
+        null
     }
+    if (configured != null) {
+        return configured.splitToSequence(':').any { ComponentName.unflattenFromString(it) == service }
+    }
+    val manager = context.getSystemService(AccessibilityManager::class.java)
+    return manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        .any { ComponentName.unflattenFromString(it.id) == service }
 }
