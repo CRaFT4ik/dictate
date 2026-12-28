@@ -65,7 +65,15 @@ When macOS allows Accessibility but blocks simulated ⌘V, Dictate invokes Paste
 
 Press ⌘, to choose a model. Recognition runs on CPU. The yellow button hides the window in the menu bar. The red button and ⌘W let you hide or quit and remember the choice. Hold ⌥ while closing to choose again. Reopen from the menu bar. ⌘Q quits Dictate.
 
-For the HTTP server, Android client and build paths see [Architecture](ARCHITECTURE.md).
+### Android 8.0+
+
+Open **Speech models** on the home screen or in Settings. Download Russian (46 MB) or US English (41 MB) from [Vosk](https://alphacephei.com/vosk/models). The first installed model becomes active. You can switch languages or remove models here. Downloads run in the background with progress in the app and, if allowed, in a notification. Dictation then runs offline on the device.
+
+With JDK 17 and Android SDK 35 installed, run `cd android` and `./gradlew :app:assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
+
+For an optimized release with R8 and resource shrinking, run `./gradlew :app:assembleRelease -PsplitApks=true` in `android/`. The `app/build/outputs/apk/release/` directory will contain a universal APK and one per CPU architecture. Sign the desired APK before installing it.
+
+For the desktop HTTP server and build paths see [Architecture](ARCHITECTURE.md).
 
 ## 🎯 Choosing a model
 

@@ -1,37 +1,43 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
-
-val localProps = Properties().apply {
-    val f = rootProject.file("local.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-val serverUrl = localProps.getProperty("server.url") ?: "http://192.168.X.X:7531"
 
 android {
     namespace = "ru.er_log.dictate"
     compileSdk = 35
+    // Compress the four CPU variants in the universal APK. Android extracts
+    // only the native libraries for the device's ABI during installation.
+    packaging.jniLibs.useLegacyPackaging = true
+    // JNA ships legacy ABIs with no matching Vosk library in the universal split.
+    packaging.jniLibs.excludes += setOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
+
+    val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    val splitApks = providers.gradleProperty("splitApks").orNull.toBoolean()
+    splits.abi {
+        isEnable = splitApks
+        reset()
+        include(*supportedAbis.toTypedArray())
+        isUniversalApk = true
+    }
 
     defaultConfig {
         applicationId = "ru.er_log.dictate"
         minSdk = 26
+        if (!splitApks) ndk.abiFilters += supportedAbis
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -40,7 +46,6 @@ android {
     }
 
     buildFeatures {
-        buildConfig = true
         compose = true
     }
 
@@ -70,6 +75,7 @@ dependencies {
     implementation(libs.material)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.lifecycle.service)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.koin.android)
@@ -77,11 +83,9 @@ dependencies {
 
     debugImplementation(libs.compose.ui.tooling)
 
-    implementation(libs.retrofit)
-    implementation(platform(libs.okhttp.bom))
-    implementation(libs.okhttp)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.retrofit.kotlinx.serialization.converter)
+    implementation(libs.work.runtime)
+    implementation(libs.vosk) { artifact { type = "aar" }; isTransitive = false }
+    implementation(libs.jna) { artifact { type = "aar" }; isTransitive = false }
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

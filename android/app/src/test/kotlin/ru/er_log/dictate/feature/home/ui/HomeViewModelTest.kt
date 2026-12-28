@@ -69,6 +69,23 @@ class HomeViewModelTest {
     // ---------------------------------------------------------------------------
 
     @Test
+    fun `permissions and period are usable before the first database result`() = runTest {
+        val pending = object : StatsRepository {
+            override fun wordsForPeriod(period: Period) = kotlinx.coroutines.flow.flow<Long> {
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val viewModel = HomeViewModel(GetWordsForPeriodUseCase(pending),
+            fakePermissionsRepo(mapOf(Permission.Overlay to PermissionStatus.GRANTED)), fakeOverlaySource())
+        viewModel.uiState.test {
+            assertEquals(PermissionStatus.GRANTED, awaitItem().permissionsState.statuses[Permission.Overlay])
+            viewModel.selectPeriod(Period.Month)
+            assertEquals(Period.Month, awaitItem().selectedPeriod)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `wordsForPeriod is 123 after init when use case emits 123`() = runTest {
         val viewModel = HomeViewModel(
             getWordsForPeriod = fakeUseCase(123L),

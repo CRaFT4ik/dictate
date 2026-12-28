@@ -2,6 +2,8 @@ package ru.er_log.dictate.feature.stats.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import ru.er_log.dictate.core.diagnostics.Journal
 import ru.er_log.dictate.core.db.RecognitionEventDao
 import ru.er_log.dictate.feature.stats.domain.Period
 import ru.er_log.dictate.feature.stats.domain.StatsRepository
@@ -19,6 +21,9 @@ public class StatsRepositoryImpl(private val dao: RecognitionEventDao) : StatsRe
 
     override fun wordsForPeriod(period: Period): Flow<Long> {
         val (from, to) = period.range()
-        return dao.wordsBetween(from, to).map { it ?: 0L }
+        return dao.wordsBetween(from, to).map { it ?: 0L }.catch {
+            Journal.event("Statistics unavailable", it)
+            emit(0L)
+        }
     }
 }

@@ -15,12 +15,12 @@ public class PasteAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        holder.set(null)
+        holder.compareAndSet(this, null)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        holder.set(null)
+        holder.compareAndSet(this, null)
         super.onDestroy()
     }
 

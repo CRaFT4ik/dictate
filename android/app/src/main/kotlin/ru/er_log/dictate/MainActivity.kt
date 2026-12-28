@@ -1,6 +1,16 @@
 package ru.er_log.dictate
 
 import android.os.Bundle
+import android.content.Intent
+import ru.er_log.dictate.core.overlay.FloatingButtonService
+import ru.er_log.dictate.core.tile.OverlayTileService
+import androidx.compose.runtime.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import ru.er_log.dictate.core.models.MODEL_SCREEN
+import ru.er_log.dictate.feature.models.ModelsScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.navigation.compose.NavHost
@@ -12,17 +22,56 @@ import ru.er_log.dictate.feature.settings.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
 
+    private var enableOverlay = false
+    private var showModels by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        enableOverlay = intent.action == OverlayTileService.OPEN_OVERLAY
+        showModels = intent.action == MODEL_SCREEN
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (enableOverlay) {
+            enableOverlay = false
+            FloatingButtonService.toggle(this, true)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableOverlay = savedInstanceState == null && intent.action == OverlayTileService.OPEN_OVERLAY
+        showModels = savedInstanceState == null && intent.action == MODEL_SCREEN
         setContent {
             DictateTheme {
                 val navController = rememberNavController()
-                NavHost(navController = navController, startDestination = "home") {
+                val openModels: () -> Unit = {
+                    navController.navigate("models") { launchSingleTop = true }
+                }
+                LaunchedEffect(showModels) {
+                    if (showModels) {
+                        openModels()
+                        showModels = false
+                    }
+                }
+                // NavHost seeks these transitions as the system back gesture advances or cancels.
+                NavHost(
+                    navController = navController, startDestination = "home",
+                    popEnterTransition = {
+                        slideInHorizontally(tween(320)) { -it / 5 } +
+                            scaleIn(initialScale = 0.94f, animationSpec = tween(320))
+                    },
+                    popExitTransition = { slideOutHorizontally(tween(320)) { it } },
+                ) {
                     composable("home") {
-                        HomeScreen(onNavigateToSettings = { navController.navigate("settings") })
+                        HomeScreen(onModels = openModels, onNavigateToSettings = { navController.navigate("settings") })
+                    }
+                    composable("models") {
+                        ModelsScreen(onBack = { navController.popBackStack() })
                     }
                     composable("settings") {
-                        SettingsScreen(onBack = { navController.popBackStack() })
+                        SettingsScreen(onModels = openModels, onBack = { navController.popBackStack() })
                     }
                 }
             }

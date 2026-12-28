@@ -1,94 +1,67 @@
 package ru.er_log.dictate.feature.permissions.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import android.os.Build
+import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.R
 import ru.er_log.dictate.feature.permissions.domain.Permission
 import ru.er_log.dictate.feature.permissions.domain.PermissionStatus
 
 @Composable
-public fun PermissionsCard(
-    uiState: PermissionsUiState,
-    onGrantClick: (Permission) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var showAccessibilitySheet by remember { mutableStateOf(false) }
-
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            if (uiState.allGranted) {
-                Text(
-                    text = stringResource(R.string.permission_card_ready),
-                    color = Color(0xFF2E7D32),
-                )
-            } else {
-                Text(text = stringResource(R.string.permission_card_title))
-
-                PermissionRow(
-                    label = stringResource(R.string.permission_microphone),
-                    status = uiState.statuses[Permission.Microphone] ?: PermissionStatus.DENIED,
-                    onGrant = { onGrantClick(Permission.Microphone) },
-                )
-                PermissionRow(
-                    label = stringResource(R.string.permission_overlay),
-                    status = uiState.statuses[Permission.Overlay] ?: PermissionStatus.DENIED,
-                    onGrant = { onGrantClick(Permission.Overlay) },
-                )
-                PermissionRow(
-                    label = stringResource(R.string.permission_accessibility),
-                    status = uiState.statuses[Permission.Accessibility] ?: PermissionStatus.DENIED,
-                    onGrant = { showAccessibilitySheet = true },
-                )
+fun PermissionsCard(uiState: PermissionsUiState, enabled: Boolean, onToggle: () -> Unit,
+                    onGrantClick: (Permission) -> Unit) {
+    var help by remember { mutableStateOf<Permission?>(null) }
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
+        border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Column {
+            Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { onToggle() }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.overlay_title), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(if (uiState.statuses[Permission.Overlay] == PermissionStatus.GRANTED)
+                        R.string.overlay_hint else if (Build.VERSION.SDK_INT >= 30) R.string.overlay_picker else R.string.overlay_access), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = enabled, onCheckedChange = null)
+            }
+            AnimatedVisibility(uiState.statuses[Permission.Overlay] == PermissionStatus.DENIED && Build.VERSION.SDK_INT >= 30,
+                enter = expandVertically(), exit = shrinkVertically()) {
+                TextButton(onClick = { help = Permission.Overlay }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.overlay_blocked))
+                }
+            }
+            AnimatedVisibility(uiState.statuses[Permission.Accessibility] == PermissionStatus.DENIED,
+                enter = expandVertically(), exit = shrinkVertically()) {
+                Column {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+                    Surface(onClick = { help = Permission.Accessibility }, color = colors.surfaceContainer) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.auto_paste), style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.auto_paste_hint), color = colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.primary)
+                        }
+                    }
+                }
             }
         }
     }
-
-    if (showAccessibilitySheet) {
-        AccessibilityHelpSheet(
-            onDismiss = { showAccessibilitySheet = false },
-            onOpenSettings = { onGrantClick(Permission.Accessibility) },
-        )
-    }
-}
-
-@Composable
-private fun PermissionRow(
-    label: String,
-    status: PermissionStatus,
-    onGrant: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val statusIcon = if (status == PermissionStatus.GRANTED) "✓" else "⚠"
-        val statusColor = if (status == PermissionStatus.GRANTED) Color(0xFF2E7D32) else Color(0xFFF9A825)
-        Text(text = statusIcon, color = statusColor)
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = label, modifier = Modifier.weight(1f))
-        if (status == PermissionStatus.DENIED) {
-            Button(onClick = onGrant) {
-                Text(text = stringResource(R.string.permission_grant))
-            }
-        }
+    help?.let { permission ->
+        PermissionHelpSheet(permission, onDismiss = { help = null },
+            onOpenSettings = { onGrantClick(permission) })
     }
 }

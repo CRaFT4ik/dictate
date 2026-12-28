@@ -1,42 +1,38 @@
 package ru.er_log.dictate.core.accessibility
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.os.Bundle
-import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo as Node
 
-public class PasteControllerImpl(private val context: Context) : PasteController {
-
+/** Replace only the selected range. Leave the clipboard alone on a successful insertion. */
+internal class PasteControllerImpl : PasteController {
     override suspend fun paste(text: String): PasteResult {
         val service = PasteAccessibilityService.holder.get() ?: return PasteResult.NotAvailable
-
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("dictate", text))
-
-        val node = findFocusedNode(service) ?: return PasteResult.NoFocus
-
-        val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        if (!pasted) {
-            node.performAction(
-                AccessibilityNodeInfo.ACTION_SET_TEXT,
-                Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-                }
-            )
+        return try {
+            val node = service.rootInActiveWindow?.findFocus(Node.FOCUS_INPUT) ?: return PasteResult.NoFocus
+            if (!node.isEditable || node.isPassword || !node.isEnabled) return PasteResult.NoFocus
+            val old = node.text?.toString().orEmpty()
+            val edit = insertAtSelection(old, node.textSelectionStart, node.textSelectionEnd, text,
+                node.isShowingHintText) ?: return PasteResult.NoFocus
+            val changed = node.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.first)
+            })
+            if (!changed) return PasteResult.NoFocus
+            node.performAction(Node.ACTION_SET_SELECTION, Bundle().apply {
+                putInt(Node.ACTION_ARGUMENT_SELECTION_START_INT, edit.second)
+                putInt(Node.ACTION_ARGUMENT_SELECTION_END_INT, edit.second)
+            })
+            PasteResult.Success
+        } catch (_: IllegalStateException) {
+            PasteResult.NoFocus
+        } catch (_: SecurityException) {
+            PasteResult.NotAvailable
         }
-
-        return PasteResult.Success
     }
+}
 
-    private fun findFocusedNode(service: PasteAccessibilityService): AccessibilityNodeInfo? {
-        service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-            ?.let { return it }
-
-        for (window in service.windows ?: emptyList()) {
-            window.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { return it }
-        }
-
-        return null
-    }
+internal fun insertAtSelection(old: String, start: Int, end: Int, phrase: String, hint: Boolean): Pair<String, Int>? {
+    if (hint || old.isEmpty()) return phrase to phrase.length
+    if (start !in 0..old.length || end !in 0..old.length) return null
+    val left = minOf(start, end)
+    return old.replaceRange(left, maxOf(start, end), phrase) to (left + phrase.length)
 }

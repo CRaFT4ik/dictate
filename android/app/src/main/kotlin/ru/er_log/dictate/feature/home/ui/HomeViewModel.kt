@@ -1,8 +1,6 @@
 package ru.er_log.dictate.feature.home.ui
 
 import android.content.Context
-import android.content.Intent
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import ru.er_log.dictate.core.overlay.FloatingButtonService
 import ru.er_log.dictate.feature.home.data.OverlayRunningSource
@@ -58,6 +57,9 @@ public class HomeViewModel(
     /** Reactive stream of word counts that switches when the period selection changes. */
     private val wordsFlow = _selectedPeriod.flatMapLatest { period ->
         getWordsForPeriod(period)
+    }.onStart {
+        // The first Room query must not block permission changes or period selection.
+        emit(0L)
     }
 
     /** Reactive stream of permissions mapped to [PermissionsUiState]. */
@@ -104,12 +106,7 @@ public class HomeViewModel(
      */
     public fun setOverlayEnabled(enabled: Boolean, context: Context?) {
         context ?: return
-        val intent = Intent(context, FloatingButtonService::class.java)
-        if (enabled) {
-            ContextCompat.startForegroundService(context, intent)
-        } else {
-            context.stopService(intent)
-        }
+        FloatingButtonService.toggle(context, enabled)
     }
 
     /**

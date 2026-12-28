@@ -50,7 +50,7 @@ public class OverlayPositionStore(private val context: Context) {
     }
 
     private companion object {
-        val KEY_X_DP = floatPreferencesKey("x_dp")
-        val KEY_Y_DP = floatPreferencesKey("y_dp")
+        val KEY_X_DP = floatPreferencesKey("left_dp")
+        val KEY_Y_DP = floatPreferencesKey("top_dp")
     }
 }

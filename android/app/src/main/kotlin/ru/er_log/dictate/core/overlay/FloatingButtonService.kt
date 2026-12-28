@@ -1,257 +1,169 @@
 package ru.er_log.dictate.core.overlay
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.Service
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.Manifest
+import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.util.DisplayMetrics
+import android.provider.Settings
+import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.firstOrNull
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.platform.ComposeView
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import org.koin.android.ext.android.get
+import org.koin.android.ext.android.inject
+import ru.er_log.dictate.MainActivity
 import ru.er_log.dictate.R
-import ru.er_log.dictate.core.accessibility.PasteController
-import ru.er_log.dictate.core.accessibility.PasteResult
-import ru.er_log.dictate.core.audio.WavRecorder
+import ru.er_log.dictate.core.diagnostics.Journal
 import ru.er_log.dictate.core.prefs.OverlayPositionStore
-import ru.er_log.dictate.core.prefs.SettingsStore
-import ru.er_log.dictate.core.transcribe.DictateRepository
-import ru.er_log.dictate.core.transcribe.TranscribeResult
-import ru.er_log.dictate.feature.stats.data.RecognitionLogger
+import ru.er_log.dictate.core.transcribe.DictationSession
+import ru.er_log.dictate.core.transcribe.Source
 
-public class FloatingButtonService : Service(), OverlayGestureListener {
-
-    private lateinit var wavRecorder: WavRecorder
-    private lateinit var dictateRepository: DictateRepository
-    private lateinit var pasteController: PasteController
-    private lateinit var recognitionLogger: RecognitionLogger
-    private lateinit var settingsStore: SettingsStore
-    private lateinit var overlayPositionStore: OverlayPositionStore
-    private lateinit var vibrator: Vibrator
-    private lateinit var clipboardManager: ClipboardManager
-
-    private lateinit var windowManager: WindowManager
-    private lateinit var overlayView: OverlayView
-    private lateinit var layoutParams: WindowManager.LayoutParams
-    private var screenDensity: Float = 1f
-
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var currentJob: Job? = null
-
-    override fun onBind(intent: Intent?): IBinder? = null
+class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
+    private val saved = SavedStateRegistryController.create(this)
+    override val savedStateRegistry get() = saved.savedStateRegistry
+    private val position: OverlayPositionStore by inject()
+    private val session: DictationSession by inject()
+    private lateinit var manager: WindowManager
+    private lateinit var params: WindowManager.LayoutParams
+    private var button: ComposeView? = null
+    private val density get() = resources.displayMetrics.density
 
     override fun onCreate() {
+        saved.performAttach()
+        saved.performRestore(null)
         super.onCreate()
-        isRunning.set(true)
-
-        wavRecorder = get()
-        dictateRepository = get()
-        pasteController = get()
-        recognitionLogger = get()
-        settingsStore = get()
-        overlayPositionStore = get()
-        @Suppress("DEPRECATION")
-        vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        clipboardManager = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-
-        startForeground(NOTIFICATION_ID, buildNotification())
-
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-
-        val (screenWidth, screenHeight) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = windowManager.currentWindowMetrics.bounds
-            bounds.width() to bounds.height()
-        } else {
-            @Suppress("DEPRECATION")
-            val metrics = DisplayMetrics().also { windowManager.defaultDisplay.getMetrics(it) }
-            metrics.widthPixels to metrics.heightPixels
-        }
-        screenDensity = resources.displayMetrics.density
-
-        val (initialX, initialY) = resolveInitialPosition(screenWidth, screenHeight, screenDensity)
-
-        layoutParams = WindowManager.LayoutParams(
-            BUTTON_SIZE_PX,
-            BUTTON_SIZE_PX,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            x = initialX
-            y = initialY
-        }
-
-        overlayView = OverlayView(this)
-        overlayView.listener = this
-        windowManager.addView(overlayView, layoutParams)
+        try {
+            if (!allowed(this)) return fail()
+            startForeground(1001, notification())
+            val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            val window = if (Build.VERSION.SDK_INT >= 30) {
+                val display = getSystemService(android.hardware.display.DisplayManager::class.java)
+                    .getDisplay(android.view.Display.DEFAULT_DISPLAY)
+                createDisplayContext(display).createWindowContext(type, null)
+            } else this
+            manager = window.getSystemService(WINDOW_SERVICE) as WindowManager
+            val size = (60 * density).toInt()
+            params = WindowManager.LayoutParams(size, size, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            lifecycleScope.launch {
+                val savedPosition = position.position.catch { Journal.event("Position read failed", it); emit(null) }.first()
+                try {
+                    params.x = savedPosition?.let { (it.first * density).toInt() } ?: Int.MAX_VALUE
+                    params.y = savedPosition?.let { (it.second * density).toInt() } ?: resources.displayMetrics.heightPixels / 2
+                    clamp()
+                    val view = ComposeView(window).apply {
+                        setViewTreeLifecycleOwner(this@FloatingButtonService)
+                        setViewTreeSavedStateRegistryOwner(this@FloatingButtonService)
+                        setContent { OverlayButton(session, ::move, ::savePosition) }
+                    }
+                    manager.addView(view, params)
+                    button = view
+                    running.value = true
+                    Journal.event("Overlay attached")
+                } catch (e: RuntimeException) { fail(e) }
+            }
+        } catch (e: RuntimeException) { fail(e) }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    private fun clamp() {
+        val bounds = if (Build.VERSION.SDK_INT >= 30) manager.currentWindowMetrics.bounds else null
+        val metrics = resources.displayMetrics
+        val margin = (8 * density).toInt()
+        params.x = params.x.coerceIn(margin, maxOf(margin, (bounds?.width() ?: metrics.widthPixels) - params.width - margin))
+        params.y = params.y.coerceIn(margin, maxOf(margin, (bounds?.height() ?: metrics.heightPixels) - params.height - margin))
+    }
+
+    private fun move(dx: Int, dy: Int) {
+        val view = button ?: return
+        try {
+            params.x += if (resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) -dx else dx
+            params.y += dy
+            clamp()
+            manager.updateViewLayout(view, params)
+        } catch (e: RuntimeException) { fail(e) }
+    }
+
+    private fun savePosition() {
+        lifecycleScope.launch {
+            try {
+                position.setPosition(params.x / density, params.y / density)
+            } catch (e: java.io.IOException) { Journal.event("Position write failed", e) }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        move(0, 0)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
+    }
+
+    private fun fail(error: Throwable? = null) {
+        Journal.event("Overlay unavailable", error)
+        Toast.makeText(this, R.string.overlay_failed, Toast.LENGTH_LONG).show()
+        stopSelf()
+    }
 
     override fun onDestroy() {
-        isRunning.set(false)
-        serviceScope.cancel()
-        if (::overlayView.isInitialized) {
-            windowManager.removeView(overlayView)
+        running.value = false
+        button?.let {
+            session.finish(Source.Overlay, discard = true)
+            runCatching { manager.removeViewImmediate(it) }.onFailure { e -> Journal.event("Overlay removal failed", e) }
+            it.disposeComposition()
         }
+        button = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        Journal.event("Overlay stopped")
         super.onDestroy()
     }
 
-    override fun onDragStart() = Unit
-
-    override fun onDrag(deltaXPx: Float, deltaYPx: Float) {
-        layoutParams.x += deltaXPx.toInt()
-        layoutParams.y += deltaYPx.toInt()
-        windowManager.updateViewLayout(overlayView, layoutParams)
-    }
-
-    override fun onDragEnd(finalXPx: Int, finalYPx: Int) {
-        val density = screenDensity
-        serviceScope.launch {
-            overlayPositionStore.setPosition(finalXPx / density, finalYPx / density)
-        }
-    }
-
-    override fun onRecordStart() {
-        val shouldVibrate = runBlocking { settingsStore.vibrateOnRecord.firstOrNull() } ?: true
-        if (shouldVibrate) {
-            vibrate(VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE))
-        }
-        wavRecorder.start()
-    }
-
-    override fun onRecordEnd() {
-        currentJob = serviceScope.launch {
-            val wav = wavRecorder.stop()
-            when (val result = dictateRepository.transcribe(wav)) {
-                is TranscribeResult.Success -> handleSuccess(result)
-                TranscribeResult.NetworkError -> handleNetworkError()
-                is TranscribeResult.ServerError -> handleServerError()
-            }
-        }
-    }
-
-    override fun onRecordCancel() {
-        currentJob?.cancel()
-        serviceScope.launch {
-            runCatching { wavRecorder.stop() }
-        }
-    }
-
-    private suspend fun handleSuccess(result: TranscribeResult.Success) {
-        recognitionLogger.log(result.words, result.durationSec)
-
-        val pasteResult = pasteController.paste(result.text)
-
-        when (pasteResult) {
-            PasteResult.Success -> Unit
-            PasteResult.NoFocus -> showToast(getString(R.string.toast_no_focus))
-            PasteResult.NotAvailable -> {
-                copyToClipboard(result.text)
-                showToast(getString(R.string.toast_accessibility_off))
-            }
-        }
-
-        if (pasteResult == PasteResult.Success) {
-            val clipboardOnPaste = settingsStore.clipboardOnPaste.firstOrNull() ?: false
-            if (clipboardOnPaste) {
-                copyToClipboard(result.text)
-            }
-        }
-    }
-
-    private fun handleNetworkError() {
-        vibrateTwice()
-        showToast(getString(R.string.toast_server_unreachable))
-    }
-
-    private fun handleServerError() {
-        vibrateTwice()
-        showToast(getString(R.string.toast_server_error))
-    }
-
-    private fun vibrate(effect: VibrationEffect) {
-        vibrator.vibrate(effect)
-    }
-
-    private fun vibrateTwice() {
-        vibrate(VibrationEffect.createWaveform(longArrayOf(0, 80, 80, 80), -1))
-    }
-
-    private fun copyToClipboard(text: String) {
-        val clip = ClipData.newPlainText("dictate", text)
-        clipboardManager.setPrimaryClip(clip)
-    }
-
-    private fun showToast(message: String) {
-        Handler(Looper.getMainLooper()).post {
-            Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun resolveInitialPosition(screenWidth: Int, screenHeight: Int, density: Float): Pair<Int, Int> {
-        val savedPosition = runBlocking { overlayPositionStore.position.firstOrNull() }
-        return if (savedPosition != null) {
-            val xPx = (savedPosition.first * density).toInt()
-            val yPx = (savedPosition.second * density).toInt()
-            val clampedX = xPx.coerceIn(-screenWidth / 2, screenWidth / 2)
-            val clampedY = yPx.coerceIn(-screenHeight / 2, screenHeight / 2)
-            Pair(clampedX, clampedY)
-        } else {
-            val defaultX = screenWidth / 2 - BUTTON_SIZE_PX / 2 - DEFAULT_EDGE_MARGIN_PX
-            val defaultY = 0
-            Pair(defaultX, defaultY)
-        }
-    }
-
-    private fun buildNotification(): Notification {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.floating_notification_channel),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                setShowBadge(false)
-            }
-            val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            nm.createNotificationChannel(channel)
-        }
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.floating_notification_text))
-            .setSmallIcon(R.drawable.ic_mic)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .build()
+    private fun notification(): Notification {
+        val channel = "dictate_overlay"
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(channel, getString(R.string.floating_notification_channel),
+                NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.overlay_hint))
+            .setContentIntent(open).setOngoing(true).build()
     }
 
     companion object {
-        /** True while the service is alive; read by OverlayTileService to reflect tile state. */
-        val isRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val running = MutableStateFlow(false)
+        val isRunning = running.asStateFlow()
 
-        private const val NOTIFICATION_ID = 1001
-        private const val CHANNEL_ID = "dictate_overlay"
-        private const val BUTTON_SIZE_PX = 160
-        private const val DEFAULT_EDGE_MARGIN_PX = 40
+        fun allowed(context: Context) = Settings.canDrawOverlays(context) &&
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+        fun toggle(context: Context, enable: Boolean) {
+            val intent = Intent(context, FloatingButtonService::class.java)
+            try {
+                if (!enable) context.stopService(intent)
+                else if (allowed(context)) ContextCompat.startForegroundService(context, intent)
+                else Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()
+            } catch (e: RuntimeException) {
+                Journal.event("Overlay request denied", e)
+                Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }

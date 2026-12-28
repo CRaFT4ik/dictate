@@ -9,6 +9,7 @@ class DictateApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ru.er_log.dictate.core.diagnostics.Journal.install(this)
         startKoin {
             androidContext(this@DictateApp)
             modules(appModule)

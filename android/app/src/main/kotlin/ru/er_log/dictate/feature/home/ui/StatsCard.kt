@@ -1,80 +1,65 @@
 package ru.er_log.dictate.feature.home.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.R
 import ru.er_log.dictate.feature.stats.domain.Period
+import java.text.NumberFormat
 
-/**
- * Displays a stats card with a period selector and the word count for the selected period.
- *
- * @param selectedPeriod The currently active aggregation period.
- * @param wordsForPeriod Number of words recognised in [selectedPeriod].
- * @param onPeriodChange Called when the user selects a different period tab.
- * @param modifier Optional [Modifier] for the outer [Card].
- */
 @Composable
-public fun StatsCard(
-    selectedPeriod: Period,
-    wordsForPeriod: Long,
-    onPeriodChange: (Period) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val periods = listOf(Period.Week, Period.Month, Period.Year)
-    val labels = listOf(
-        stringResource(R.string.home_stats_week),
-        stringResource(R.string.home_stats_month),
-        stringResource(R.string.home_stats_year),
-    )
-
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                periods.forEachIndexed { index, period ->
-                    SegmentedButton(
-                        selected = period == selectedPeriod,
-                        onClick = { onPeriodChange(period) },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = periods.size,
-                        ),
-                    ) {
-                        Text(text = labels[index])
+fun StatsCard(selectedPeriod: Period, wordsForPeriod: Long, onPeriodChange: (Period) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.stats), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            AnimatedContent(wordsForPeriod, transitionSpec = {
+                val direction = if (targetState > initialState) 1 else -1
+                slideInVertically(tween(320)) { it * direction } togetherWith
+                    slideOutVertically(tween(320)) { -it * direction }
+            }, label = "Word count") { words ->
+                Text(NumberFormat.getIntegerInstance().format(words),
+                    style = MaterialTheme.typography.headlineSmall, color = colors.primary)
+            }
+        }
+        val periods = listOf(Period.Week to R.string.home_stats_week, Period.Month to R.string.home_stats_month,
+            Period.Year to R.string.home_stats_year)
+        val position by animateFloatAsState(periods.indexOfFirst { it.first == selectedPeriod }.toFloat(),
+            spring(.7f, 450f), label = "Period indicator")
+        Box(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, MaterialTheme.shapes.large).padding(4.dp)) {
+            Box(Modifier.matchParentSize().drawWithContent {
+                val width = size.width / periods.size
+                val x = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) position
+                    else periods.lastIndex - position
+                drawRoundRect(colors.surfaceContainer, Offset(width * x, 0f), Size(width, size.height),
+                    CornerRadius(12.dp.toPx()))
+            })
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                periods.forEach { (period, label) ->
+                    val selected = selectedPeriod == period
+                    val textColor by animateColorAsState(if (selected) colors.primary else colors.onSurfaceVariant,
+                        label = "Period label")
+                    Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                        .selectable(selected, role = Role.Tab) { onPeriodChange(period) }
+                        .heightIn(min = 46.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = textColor)
                     }
                 }
             }
-
-            Text(
-                text = wordsForPeriod.toString(),
-                style = MaterialTheme.typography.displayLarge,
-                modifier = Modifier.padding(top = 16.dp),
-            )
-
-            val periodLabel = when (selectedPeriod) {
-                Period.Week -> stringResource(R.string.home_stats_week)
-                Period.Month -> stringResource(R.string.home_stats_month)
-                Period.Year -> stringResource(R.string.home_stats_year)
-            }
-            Text(
-                text = "${stringResource(R.string.home_words_label)} · $periodLabel",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp),
-            )
         }
     }
 }
