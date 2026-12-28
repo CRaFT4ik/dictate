@@ -69,6 +69,8 @@ Enable the Dictate accessibility service to detect the focused editor and insert
 
 Choose a language on first launch. While the model downloads, grant permissions and open the app. You can follow progress during setup, on the home screen and in Settings. The floating button starts automatically when you return from system settings with the required permissions. Disable it in Dictate settings if needed.
 
+A pause of about 0.8 seconds ends a sentence. Recording continues, and new speech lets Dictate revise the current phrase. Long recordings are processed in sections of up to 18 seconds. The floating button inserts the transcript once when recording stops, provided the same field is still focused.
+
 The idle floating button has no ongoing notification. While recording, Dictate provides a **Stop** action in the microphone notification. Model downloads have a separate progress notification.
 
 In **Settings → Speech models**, choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.

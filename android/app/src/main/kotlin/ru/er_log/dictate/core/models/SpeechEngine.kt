@@ -5,7 +5,6 @@ import java.io.File
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlin.math.sqrt
 
 internal const val SAMPLE_RATE = 16_000
 
@@ -21,6 +20,8 @@ internal interface SpeechEngine : AutoCloseable {
 }
 
 private class EnglishEngine(dir: File) : SpeechEngine {
+    // Measured offset of FastConformer token emission relative to the waveform.
+    private val tokenLatency = .4f
     private val recognizer = OnlineRecognizer(null, OnlineRecognizerConfig().apply {
         enableEndpoint = false
         modelConfig = OnlineModelConfig().apply {
@@ -35,29 +36,66 @@ private class EnglishEngine(dir: File) : SpeechEngine {
     })
 
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
-        val stream = recognizer.createStream()
-        try {
-            var silence = 0
-            for (samples in audio) {
-                // A slow decoder should not build a backlog of digital silence.
-                // Keep up to a second for context and never discard non-zero samples.
-                silence = if (samples.all { it == 0f }) silence + samples.size else 0
-                if (silence > SAMPLE_RATE) continue
-                stream.acceptWaveform(samples, SAMPLE_RATE)
-                while (recognizer.isReady(stream)) {
-                    currentCoroutineContext().ensureActive()
-                    recognizer.decode(stream)
-                    preview?.invoke(recognizer.getResult(stream).text.trim())
-                }
+        val window = SpeechWindow()
+        val finished = mutableListOf<String>()
+        var stream: OnlineStream? = null
+        var hypothesis = ""
+
+        suspend fun decode(block: FloatArray?, final: Boolean) {
+            val current = stream ?: recognizer.createStream().also { stream = it }
+            // After a pause the old stream is final. Replay the bounded context
+            // once on resume, without publishing incomplete replay results.
+            if (block != null) current.acceptWaveform(block, SAMPLE_RATE)
+            if (final) {
+                current.acceptWaveform(FloatArray(SAMPLE_RATE * 4 / 5), SAMPLE_RATE)
+                current.inputFinished()
             }
-            // Flush right context so the last word survives an immediate release.
-            val padding = SAMPLE_RATE * 4 / 5 - silence
-            if (padding > 0) stream.acceptWaveform(FloatArray(padding), SAMPLE_RATE)
-            stream.inputFinished()
-            while (recognizer.isReady(stream)) recognizer.decode(stream)
-            return recognizer.getResult(stream).text.trim()
+            var changed = false
+            while (recognizer.isReady(current)) {
+                currentCoroutineContext().ensureActive()
+                recognizer.decode(current)
+                changed = true
+            }
+            if (final || (changed && preview != null)) {
+                val result = recognizer.getResult(current)
+                if (!final && window.waitingForContinuation(result.timestamps, tokenLatency)) return
+                // The streaming model emits tokens with a chunk of right context.
+                hypothesis = window.transcript(result.text, result.tokens, result.timestamps, latency = tokenLatency)
+                if (hypothesis.isNotBlank()) preview?.invoke((finished + hypothesis).joinToString(" "))
+            }
+            if (final) {
+                current.release()
+                stream = null
+            }
+        }
+
+        suspend fun flush() {
+            if (stream != null) decode(null, true)
+            if (hypothesis.isNotBlank()) finished += hypothesis
+            hypothesis = ""
+            window.clear()
+        }
+
+        try {
+            for (samples in audio) {
+                currentCoroutineContext().ensureActive()
+                if (window.needsSplit(samples.size)) {
+                    val prefix = window.takeCompletedPrefix()
+                    if (prefix == null) flush() else {
+                        finished += prefix
+                        stream?.release()
+                        stream = null
+                        hypothesis = ""
+                    }
+                }
+                val resume = stream == null && window.size > 0
+                if (!window.append(samples)) continue
+                decode(if (resume) window.audio() else samples, window.paused)
+            }
+            flush()
+            return finished.joinToString(" ")
         } finally {
-            stream.release()
+            stream?.release()
         }
     }
 
@@ -81,67 +119,53 @@ private class RussianEngine(dir: File) : SpeechEngine {
 
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {
         val phrases = mutableListOf<String>()
-        val buffer = FloatArray(SAMPLE_RATE * 18)
-        var used = 0
-        var quiet = 0
-        var voiced = 0
-        var peak = 0.0
+        val window = SpeechWindow()
         var previewAfter = 2 * SAMPLE_RATE
-        var lastHypothesis = ""
-        var previewSize = 0
+        var hypothesis = ""
+        var decodedSize = 0
 
-        fun decode(): String {
-            if (used == previewSize) return lastHypothesis
+        fun decode() {
+            if (!window.hasSpeech || window.size == decodedSize) return
             val stream = recognizer.createStream()
             try {
-                stream.acceptWaveform(buffer.copyOf(used), SAMPLE_RATE)
+                stream.acceptWaveform(window.audio(), SAMPLE_RATE)
                 recognizer.decode(stream)
-                return recognizer.getResult(stream).text.trim()
+                val result = recognizer.getResult(stream)
+                hypothesis = window.transcript(result.text, result.tokens, result.timestamps)
+                decodedSize = window.size
+                if (hypothesis.isNotBlank()) preview?.invoke((phrases + hypothesis).joinToString(" "))
             } finally {
                 stream.release()
             }
         }
 
         fun flush() {
-            if (voiced >= SAMPLE_RATE / 12) {
-                val text = decode()
-                if (text.isNotBlank()) {
-                    phrases.add(text)
-                    preview?.invoke(phrases.joinToString(" "))
-                }
-            }
-            used = 0
-            quiet = 0
-            voiced = 0
-            peak = 0.0
-            previewSize = 0
+            decode()
+            if (hypothesis.isNotBlank()) phrases += hypothesis
+            window.clear()
+            hypothesis = ""
+            decodedSize = 0
             previewAfter = 2 * SAMPLE_RATE
         }
         for (samples in audio) {
             currentCoroutineContext().ensureActive()
-            if (used + samples.size > buffer.size) flush()
-            if (used == 0 && samples.all { it == 0f }) continue
-            samples.copyInto(buffer, used)
-            used += samples.size
-            val rms = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size)
-            // The adaptive threshold is for finding a pause in a long phrase only.
-            // A loud transient must never raise the minimum level of the next phrase.
-            if (rms > .004) voiced += samples.size
-            peak = maxOf(peak * .997, rms)
-            val longPhrase = used > SAMPLE_RATE * 8
-            val pauseLevel = if (longPhrase) (peak * .2).coerceIn(.004, .018) else .004
-            quiet = if (rms <= pauseLevel) quiet + samples.size else 0
-            if (quiet >= SAMPLE_RATE / (if (longPhrase) 5 else 2)) {
-                flush()
-            } else if (preview != null && used >= previewAfter && voiced >= SAMPLE_RATE / 3 && quiet == 0) {
-                // In the studio only, refine the unfinished phrase even during continuous
-                // speech. Back off on slow CPUs. Only a final decode appends to phrases.
+            if (window.needsSplit(samples.size)) {
+                val prefix = window.takeCompletedPrefix()
+                if (prefix == null) flush() else {
+                    phrases += prefix
+                    hypothesis = ""
+                    decodedSize = 0
+                    previewAfter = 2 * SAMPLE_RATE
+                }
+            }
+            if (!window.append(samples)) continue
+            if (window.paused || (preview != null && window.size >= previewAfter && window.speaking)) {
+                // Refine the whole hypothesis, replacing the preview. Commit it
+                // only at the context limit or when the user stops recording.
                 val start = System.nanoTime()
-                lastHypothesis = decode()
-                previewSize = used
+                decode()
                 val elapsed = (System.nanoTime() - start) / 1e9
-                previewAfter = used + (SAMPLE_RATE * maxOf(2.0, elapsed * 6)).toInt()
-                if (lastHypothesis.isNotBlank()) preview((phrases + lastHypothesis).joinToString(" "))
+                previewAfter = window.size + (SAMPLE_RATE * maxOf(2.0, elapsed * 6)).toInt()
             }
         }
         flush()
