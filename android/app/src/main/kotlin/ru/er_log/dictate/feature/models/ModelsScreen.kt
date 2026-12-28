@@ -50,7 +50,7 @@ internal fun ModelShortcut(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 AnimatedContent(library.active, transitionSpec = {
                     slideInVertically { it } togetherWith slideOutVertically { -it }
                 }, label = "Active model") { model ->
-                    Text(model?.let { it.language + " · Vosk Small " + it.version } ?: stringResource(R.string.model_choose),
+                    Text(model?.let { it.language + " · " + it.title } ?: stringResource(R.string.model_choose),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
@@ -149,7 +149,7 @@ private fun ModelCard(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(model.language, style = MaterialTheme.typography.titleLarge)
-                    Text("Vosk Small " + model.version, style = MaterialTheme.typography.bodyMedium)
+                    Text(model.title, style = MaterialTheme.typography.bodyMedium)
                 }
                 AnimatedVisibility(installed, enter = expandHorizontally() + scaleIn(spring(.58f, 500f)),
                     exit = shrinkHorizontally() + scaleOut()) {

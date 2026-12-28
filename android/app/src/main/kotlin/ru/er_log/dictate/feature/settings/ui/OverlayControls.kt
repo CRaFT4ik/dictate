@@ -23,15 +23,16 @@ import ru.er_log.dictate.core.theme.Mint
 import ru.er_log.dictate.core.prefs.OverlayPreferences
 
 @Composable
-internal fun OverlayControls(style: OverlayPreferences, change: (OverlayPreferences) -> Unit) {
+internal fun OverlayControls(style: OverlayPreferences, enabled: Boolean, toggle: (Boolean) -> Unit, change: (OverlayPreferences) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val size by animateDpAsState(style.sizeDp.dp, spring(.82f, 450f), label = "Button diameter")
     val alpha by animateFloatAsState(style.opacity, tween(150), label = "Preview opacity")
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = toggle).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.overlay_title), Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            Switch(checked = enabled, onCheckedChange = null)
             Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(size).alpha(alpha).padding(2.dp).background(Color(0xF5123834), CircleShape),
                     contentAlignment = Alignment.Center) {

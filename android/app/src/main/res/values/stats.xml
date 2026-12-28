@@ -1,0 +1,14 @@
+<resources>
+    <string name="stats_last_seven">Last 7 days</string>
+    <string name="stats_pace">%1$d wpm</string>
+    <string name="stats_empty">Dictate your first phrase to see your daily activity.</string>
+    <string name="stats_words">Words</string>
+    <string name="stats_phrases">Phrases</string>
+    <string name="stats_duration">Recording</string>
+    <string name="stats_subsecond">&lt;1 s</string>
+    <string name="stats_seconds">%1$d s</string>
+    <string name="stats_minutes">%1$dm %2$ds</string>
+    <string name="stats_hours">%1$dh %2$dm</string>
+    <string name="stats_daily">Words by day</string>
+    <string name="stats_daily_description">%1$s, words, %2$d</string>
+</resources>

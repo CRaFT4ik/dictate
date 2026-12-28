@@ -17,12 +17,9 @@ public interface RecognitionEventDao {
     @Insert
     public suspend fun insert(event: RecognitionEvent): Long
 
-    /**
-     * Returns a [Flow] emitting the sum of [RecognitionEvent.words] for events whose
-     * [RecognitionEvent.timestampUtcMs] falls within [[fromUtcMs], [toUtcMs]).
-     *
-     * Emits `null` when there are no matching events; callers should coalesce to `0L`.
-     */
-    @Query("SELECT SUM(words) FROM RecognitionEvent WHERE timestampUtcMs >= :fromUtcMs AND timestampUtcMs < :toUtcMs")
-    public fun wordsBetween(fromUtcMs: Long, toUtcMs: Long): Flow<Long?>
+    @Query("""
+        SELECT * FROM RecognitionEvent
+        WHERE timestampUtcMs >= :start AND timestampUtcMs < :end AND words > 0
+    """)
+    public fun eventsBetween(start: Long, end: Long): Flow<List<RecognitionEvent>>
 }

@@ -7,7 +7,6 @@ import ru.er_log.dictate.core.db.dbModule
 import ru.er_log.dictate.core.prefs.prefsModule
 import ru.er_log.dictate.core.transcribe.transcribeModule
 import ru.er_log.dictate.feature.permissions.data.permissionsModule
-import ru.er_log.dictate.feature.home.homeModule
 import ru.er_log.dictate.feature.settings.settingsModule
 import ru.er_log.dictate.feature.stats.data.statsModule
 
@@ -21,6 +20,5 @@ val appModule = module {
         statsModule,
         permissionsModule,
         settingsModule,
-        homeModule,
     )
 }

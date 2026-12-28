@@ -1,7 +1,8 @@
 package ru.er_log.dictate.core.models
 
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -45,9 +46,10 @@ class ModelArchiveTest {
     @Test fun rejectsPathOutsideStaging() {
         val file = temp.newFile()
         val model = SpeechModel.RU
-        ZipOutputStream(file.outputStream()).use {
-            it.putNextEntry(ZipEntry(model.id + "/../escape"))
+        TarArchiveOutputStream(BZip2CompressorOutputStream(file.outputStream())).use {
+            it.putArchiveEntry(TarArchiveEntry(model.id + "/../escape").apply { size = 1 })
             it.write(1)
+            it.closeArchiveEntry()
         }
         assertThrows(IllegalArgumentException::class.java) {
             runBlocking { extractModel(file, temp.root.resolve("stage"), model) }

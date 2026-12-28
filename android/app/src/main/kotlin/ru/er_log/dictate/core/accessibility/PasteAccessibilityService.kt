@@ -19,6 +19,7 @@ internal class InputTarget(val window: Int, val node: Int) {
 
 class PasteAccessibilityService : AccessibilityService() {
     companion object {
+        internal val connected = MutableStateFlow(false)
         internal val holder = AtomicReference<PasteAccessibilityService?>()
         private val focused = MutableStateFlow<InputTarget?>(null)
         internal val target = focused.asStateFlow()
@@ -29,6 +30,7 @@ class PasteAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         holder.set(this)
+        connected.value = true
         watcher?.cancel()
         watcher = CoroutineScope(Dispatchers.Main.immediate).launch {
             // Only inspect focus while a floating window is subscribed.
@@ -78,7 +80,10 @@ class PasteAccessibilityService : AccessibilityService() {
     private fun disconnect() {
         watcher?.cancel()
         watcher = null
-        if (holder.compareAndSet(this, null)) focused.value = null
+        if (holder.compareAndSet(this, null)) {
+            connected.value = false
+            focused.value = null
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

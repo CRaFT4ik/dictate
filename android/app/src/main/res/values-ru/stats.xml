@@ -1,0 +1,14 @@
+<resources>
+    <string name="stats_last_seven">Последние 7 дней</string>
+    <string name="stats_pace">%1$d слов/мин</string>
+    <string name="stats_empty">Продиктуйте фразу, чтобы увидеть статистику по дням.</string>
+    <string name="stats_words">Слова</string>
+    <string name="stats_phrases">Фразы</string>
+    <string name="stats_duration">Запись</string>
+    <string name="stats_subsecond">&lt;1 с</string>
+    <string name="stats_seconds">%1$d с</string>
+    <string name="stats_minutes">%1$dм %2$dс</string>
+    <string name="stats_hours">%1$dч %2$dм</string>
+    <string name="stats_daily">Слова по дням</string>
+    <string name="stats_daily_description">%1$s, количество слов, %2$d</string>
+</resources>

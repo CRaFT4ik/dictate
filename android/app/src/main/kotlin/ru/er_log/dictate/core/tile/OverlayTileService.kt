@@ -39,7 +39,7 @@ class OverlayTileService : TileService() {
     override fun onClick() {
         super.onClick()
         if (FloatingButtonService.isRunning.value) {
-            FloatingButtonService.toggle(this, false)
+            FloatingButtonService.setEnabled(this, false)
             return
         }
         // Microphone foreground services must be started while an activity is visible.

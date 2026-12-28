@@ -1,0 +1,119 @@
+package ru.er_log.dictate.core.models
+
+import com.k2fsa.sherpa.onnx.*
+import java.io.File
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlin.math.sqrt
+
+internal const val SAMPLE_RATE = 16_000
+
+internal interface SpeechEngine : AutoCloseable {
+    suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String
+
+    companion object {
+        fun load(model: SpeechModel, dir: File): SpeechEngine = when (model) {
+            SpeechModel.RU -> RussianEngine(dir)
+            SpeechModel.EN -> EnglishEngine(dir)
+        }
+    }
+}
+
+private class EnglishEngine(dir: File) : SpeechEngine {
+    private val recognizer = OnlineRecognizer(null, OnlineRecognizerConfig().apply {
+        enableEndpoint = false
+        modelConfig = OnlineModelConfig().apply {
+            numThreads = 2
+            tokens = dir.resolve("tokens.txt").path
+            transducer = OnlineTransducerModelConfig().apply {
+                encoder = dir.resolve("encoder.int8.onnx").path
+                decoder = dir.resolve("decoder.int8.onnx").path
+                joiner = dir.resolve("joiner.int8.onnx").path
+            }
+        }
+    })
+
+    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String {
+        val stream = recognizer.createStream()
+        try {
+            for (samples in audio) {
+                stream.acceptWaveform(samples, SAMPLE_RATE)
+                while (recognizer.isReady(stream)) {
+                    currentCoroutineContext().ensureActive()
+                    recognizer.decode(stream)
+                    preview(recognizer.getResult(stream).text.trim())
+                }
+            }
+            // Flush right context so the last word survives an immediate release.
+            stream.acceptWaveform(FloatArray(SAMPLE_RATE * 4 / 5), SAMPLE_RATE)
+            stream.inputFinished()
+            while (recognizer.isReady(stream)) recognizer.decode(stream)
+            return recognizer.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    override fun close() = recognizer.release()
+}
+
+// GigaAM is a phrase model. Decode completed phrases on pauses while capture continues.
+private class RussianEngine(dir: File) : SpeechEngine {
+    private val recognizer = OfflineRecognizer(null, OfflineRecognizerConfig().apply {
+        modelConfig = OfflineModelConfig().apply {
+            numThreads = 2
+            modelType = "nemo_transducer"
+            tokens = dir.resolve("tokens.txt").path
+            transducer = OfflineTransducerModelConfig().apply {
+                encoder = dir.resolve("encoder.int8.onnx").path
+                decoder = dir.resolve("decoder.onnx").path
+                joiner = dir.resolve("joiner.onnx").path
+            }
+        }
+    })
+
+    override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): String {
+        val phrases = mutableListOf<String>()
+        val buffer = FloatArray(SAMPLE_RATE * 18)
+        var used = 0
+        var quiet = 0
+        var voiced = 0
+        fun flush() {
+            if (voiced >= SAMPLE_RATE / 12) {
+                val stream = recognizer.createStream()
+                try {
+                    stream.acceptWaveform(buffer.copyOf(used), SAMPLE_RATE)
+                    recognizer.decode(stream)
+                    val text = recognizer.getResult(stream).text.trim()
+                    if (text.isNotBlank()) {
+                        phrases.add(text)
+                        preview(phrases.joinToString(" "))
+                    }
+                } finally {
+                    stream.release()
+                }
+            }
+            used = 0
+            quiet = 0
+            voiced = 0
+        }
+        for (samples in audio) {
+            currentCoroutineContext().ensureActive()
+            if (used + samples.size > buffer.size) flush()
+            samples.copyInto(buffer, used)
+            used += samples.size
+            val rms = sqrt(samples.sumOf { (it * it).toDouble() } / samples.size)
+            if (rms > .004) {
+                voiced += samples.size
+                quiet = 0
+            } else quiet += samples.size
+            // Prefer a natural boundary before the maximum utterance length.
+            if (quiet >= SAMPLE_RATE / 2 || (used > SAMPLE_RATE * 8 && quiet >= SAMPLE_RATE / 5)) flush()
+        }
+        flush()
+        return phrases.joinToString(" ")
+    }
+
+    override fun close() = recognizer.release()
+}

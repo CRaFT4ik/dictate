@@ -6,6 +6,10 @@ import android.content.Context
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.Build
+import android.os.VibratorManager
+import android.media.AudioAttributes
+import kotlinx.coroutines.channels.Channel
 import ru.er_log.dictate.core.diagnostics.Journal
 import android.widget.Toast
 import kotlinx.coroutines.*
@@ -15,7 +19,7 @@ import ru.er_log.dictate.core.accessibility.InputTarget
 import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
 import ru.er_log.dictate.core.accessibility.PasteController
 import ru.er_log.dictate.core.accessibility.PasteResult
-import ru.er_log.dictate.core.audio.WavRecorder
+import ru.er_log.dictate.core.audio.AudioCapture
 import ru.er_log.dictate.core.models.ModelStore
 import ru.er_log.dictate.core.prefs.SettingsStore
 import ru.er_log.dictate.feature.stats.data.RecognitionLogger
@@ -32,7 +36,7 @@ internal data class Phrase(val text: String, val timestamp: Long)
 /** The activity and overlay share one microphone. Only its owner may finish a recording. */
 internal class DictationSession(
     private val context: Context,
-    private val recorder: WavRecorder,
+    private val recorder: AudioCapture,
     private val models: ModelStore,
     private val repository: DictateRepository,
     private val paste: PasteController,
@@ -45,6 +49,10 @@ internal class DictationSession(
     val history = recent.asStateFlow()
     val capture = state.asStateFlow()
     val level = recorder.level
+    private val partial = MutableStateFlow("")
+    val preview = partial.asStateFlow()
+    private lateinit var samples: Channel<FloatArray>
+    private var decoder: Deferred<TranscribeResult>? = null
     private val vibrate = settings.vibrateOnRecord.catch { emit(false) }
         .stateIn(scope, SharingStarted.Eagerly, true)
 
@@ -55,20 +63,46 @@ internal class DictationSession(
         if (models.library.value.active == null) return notify(R.string.model_required)
         val target = if (source == Source.Overlay) PasteAccessibilityService.target.value ?: return else null
         val current = Capture(source, SystemClock.elapsedRealtime(), target = target)
+        if (vibrate.value) pulse()
+        // The five-minute capture limit also bounds queued audio on slow phones.
+        val queue = Channel<FloatArray>(Channel.UNLIMITED)
+        samples = queue
         try {
-            recorder.start {
+            recorder.start({ queue.trySend(it).isSuccess }) {
                 scope.launch { if (state.value === current) finish(source) }
             }
         } catch (e: RuntimeException) {
+            queue.cancel()
             Journal.event("Microphone unavailable", e)
             return notify(R.string.mic_failed)
         }
         Journal.event("Recording started $source")
         state.value = current
-        if (vibrate.value) {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Vibrator::class.java)?.vibrate(
-                VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE))
+        decoder = scope.async(Dispatchers.Default) {
+            try {
+                repository.transcribe(queue) { text ->
+                    if (text.isNotBlank() && partial.value.isEmpty()) Journal.event("First partial $source")
+                    partial.value = text
+                }
+            } finally {
+                queue.cancel()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pulse() {
+        try {
+            val motor = if (Build.VERSION.SDK_INT >= 31)
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            else context.getSystemService(Vibrator::class.java)
+            if (motor?.hasVibrator() != true) return
+            val effect = VibrationEffect.createOneShot(55, 190)
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            motor.vibrate(effect, attributes)
+        } catch (e: RuntimeException) {
+            Journal.event("Start vibration unavailable", e)
         }
     }
 
@@ -79,7 +113,8 @@ internal class DictationSession(
         state.value = current.copy(processing = true)
         scope.launch {
             try {
-                val wav = try {
+                if (discard) decoder?.cancel()
+                val duration = try {
                     recorder.stop()
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -87,13 +122,14 @@ internal class DictationSession(
                     return@launch notify(R.string.mic_failed)
                 }
                 if (discard) return@launch
-                when (val result = repository.transcribe(wav)) {
+                samples.close()
+                when (val result = checkNotNull(decoder).await()) {
                     is TranscribeResult.Success -> {
                         Journal.event("Recognition succeeded")
                         recent.value = (listOf(Phrase(result.text, System.currentTimeMillis())) + recent.value).take(30)
                         current.target?.let { deliver(result.text, it) }
                         try {
-                            stats.log(result.words, result.durationSec)
+                            stats.log(result.words, duration)
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
                             Journal.event("Statistics update failed", e)
@@ -108,6 +144,10 @@ internal class DictationSession(
                 Journal.event("Dictation failed", e)
                 notify(R.string.session_failed)
             } finally {
+                samples.cancel()
+                decoder?.cancelAndJoin()
+                decoder = null
+                partial.value = ""
                 state.value = null
             }
         }

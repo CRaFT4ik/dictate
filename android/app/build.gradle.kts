@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -11,9 +14,6 @@ android {
     // Compress the four CPU variants in the universal APK. Android extracts
     // only the native libraries for the device's ABI during installation.
     packaging.jniLibs.useLegacyPackaging = true
-    // JNA ships legacy ABIs with no matching Vosk library in the universal split.
-    packaging.jniLibs.excludes += setOf("lib/armeabi/**", "lib/mips/**", "lib/mips64/**")
-
     val supportedAbis = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
     val splitApks = providers.gradleProperty("splitApks").orNull.toBoolean()
     splits.abi {
@@ -28,8 +28,8 @@ android {
         minSdk = 26
         if (!splitApks) ndk.abiFilters += supportedAbis
         targetSdk = 35
-        versionCode = providers.gradleProperty("dictateVersionCode").orNull?.toInt() ?: 4
-        versionName = "1.3"
+        versionCode = providers.gradleProperty("dictateVersionCode").orNull?.toInt() ?: 5
+        versionName = "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -59,6 +59,25 @@ android {
     }
 }
 
+// Upstream publishes its Android AAR as a GitHub release, outside Maven Central.
+val sherpaVersion = "1.12.39"
+val sherpaFile = "sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar"
+val sherpaAar = layout.buildDirectory.file("native/$sherpaFile")
+val prepareSherpa by tasks.registering {
+    val digest = "fc2264f9c1bd287ab3a645a8f4941581ba55b110db082f65ba1fe0b6028dc471"
+    inputs.property("sha256", digest)
+    outputs.file(sherpaAar)
+    doLast {
+        val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/$sherpaFile")
+        val bytes = url.toURL().openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 90_000
+        }.getInputStream().use { it.readBytes() }
+        check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == digest)
+        sherpaAar.get().asFile.writeBytes(bytes)
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -84,8 +103,8 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 
     implementation(libs.work.runtime)
-    implementation(libs.vosk) { artifact { type = "aar" }; isTransitive = false }
-    implementation(libs.jna) { artifact { type = "aar" }; isTransitive = false }
+    implementation(files(sherpaAar).builtBy(prepareSherpa))
+    implementation("org.apache.commons:commons-compress:1.28.0")
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -98,8 +117,6 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
-
-    implementation(libs.kotlinx.datetime)
 
     implementation(libs.datastore.preferences)
 

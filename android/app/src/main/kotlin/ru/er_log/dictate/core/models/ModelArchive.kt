@@ -3,13 +3,13 @@ package ru.er_log.dictate.core.models
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
-import java.util.zip.ZipInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal fun isCompleteModel(directory: File) =
-    listOf("am/final.mdl", "conf/model.conf", "graph/Gr.fst", "graph/HCLr.fst", "ivector/final.ie")
-        .all { File(directory, it).length() > 0 }
+internal fun SpeechModel.isComplete(directory: File) =
+    files.all { File(directory, it).length() > 0 } && files.sumOf { File(directory, it).length() } == diskBytes
 
 // Only a verified archive may reach the installer. Keep it outside the live model.
 internal suspend fun downloadArchive(
@@ -39,28 +39,32 @@ internal suspend fun downloadArchive(
 
 internal suspend fun extractModel(archive: File, staged: File, model: SpeechModel) {
     check(staged.mkdirs())
-    val prefix = staged.canonicalPath + File.separator
     val buffer = ByteArray(64 * 1024)
     var total = 0L
-    ZipInputStream(archive.inputStream().buffered()).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            if (entry.isDirectory) continue
-            require(entry.name.startsWith(model.id + "/"))
-            val file = File(staged, entry.name.substringAfter('/'))
-            require(file.canonicalPath.startsWith(prefix))
-            file.parentFile?.mkdirs()
-            file.outputStream().use { out ->
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val n = zip.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    require(total <= model.diskBytes)
-                    out.write(buffer, 0, n)
+    archive.inputStream().buffered().use { input ->
+        TarArchiveInputStream(BZip2CompressorInputStream(input)).use { tar ->
+            while (true) {
+                val entry = tar.nextEntry ?: break
+                require(entry.name.startsWith(model.id + "/"))
+                val name = entry.name.substringAfter('/')
+                require(".." !in name.split('/'))
+                // Only write the expected flat files, never sample audio, scripts or links.
+                if (name !in model.files) continue
+                require(entry.isFile && !entry.isLink && !entry.isSymbolicLink)
+                val file = File(staged, name)
+                require(file.createNewFile())
+                file.outputStream().use { out ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = tar.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        require(total <= model.diskBytes)
+                        out.write(buffer, 0, n)
+                    }
                 }
             }
         }
     }
-    require(total == model.diskBytes && isCompleteModel(staged))
+    require(model.isComplete(staged))
 }

@@ -1,8 +1,5 @@
 package ru.er_log.dictate.feature.home.ui
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -10,52 +7,35 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.*
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
-import ru.er_log.dictate.core.prefs.SettingsStore
-import ru.er_log.dictate.core.prefs.OverlayPreferences
 import ru.er_log.dictate.core.theme.Coral
 import ru.er_log.dictate.core.transcribe.*
-import ru.er_log.dictate.feature.models.ModelShortcut
 import ru.er_log.dictate.feature.permissions.domain.Permission
 import ru.er_log.dictate.feature.permissions.domain.PermissionStatus
-import ru.er_log.dictate.feature.permissions.ui.PermissionsCard
+import ru.er_log.dictate.feature.permissions.ui.*
 
 @Composable
-fun HomeScreen(onModels: () -> Unit, viewModel: HomeViewModel = koinViewModel(), onNavigateToSettings: () -> Unit) {
-    val context = LocalContext.current
-    val overlay by koinInject<SettingsStore>().overlay.collectAsStateWithLifecycle(OverlayPreferences())
+fun HomeScreen(viewModel: PermissionsViewModel = koinViewModel(), onNavigateToSettings: () -> Unit) {
     val session = koinInject<DictationSession>()
     val capture by session.capture.collectAsStateWithLifecycle()
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val mic = state.permissionsState.statuses[Permission.Microphone] == PermissionStatus.GRANTED
+    val mic = state.statuses[Permission.Microphone] == PermissionStatus.GRANTED
     val hasModel = library.active != null
-    var denied by rememberSaveable { mutableStateOf(false) }
-    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        denied = !granted
-        viewModel.refreshPermissions()
-    }
-    fun microphone() {
-        if (denied) viewModel.onGrantPermission(Permission.Microphone)
-        else request.launch(Manifest.permission.RECORD_AUDIO)
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermissions() }
+    val access = rememberPermissionRequest(viewModel)
     LifecycleStartEffect(session) {
         onStopOrDispose { session.finish(Source.Studio) }
     }
@@ -97,23 +77,18 @@ fun HomeScreen(onModels: () -> Unit, viewModel: HomeViewModel = koinViewModel(),
             Studio(capture, session.level, hasModel, mic, onAction = {
                 when {
                     capture != null -> session.finish(Source.Studio)
-                    !hasModel -> onModels()
-                    !mic -> microphone()
+                    !hasModel -> onNavigateToSettings()
+                    !mic -> access(Permission.Microphone)
                     else -> session.start(Source.Studio)
                 }
             }, onCancel = { session.finish(Source.Studio, discard = true) })
-            ModelShortcut(onModels)
-            PermissionsCard(state.permissionsState, state.overlayEnabled, overlay.tapToToggle, onToggle = {
-                when {
-                    state.overlayEnabled -> viewModel.setOverlayEnabled(false, context)
-                    state.permissionsState.statuses[Permission.Overlay] != PermissionStatus.GRANTED ->
-                        viewModel.onGrantPermission(Permission.Overlay)
-                    !hasModel -> onModels()
-                    !mic -> microphone()
-                    else -> viewModel.setOverlayEnabled(true, context)
-                }
-            }, onGrantClick = viewModel::onGrantPermission)
-            StatsCard(state.selectedPeriod, state.wordsForPeriod, viewModel::selectPeriod)
+            PermissionWarning(state, access)
+            val preview by session.preview.collectAsStateWithLifecycle()
+            if (preview.isNotBlank() && capture?.source == Source.Studio) {
+                Text(preview.takeLast(250), style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onSurface, modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            StatsCard()
             RecentPhrases(session)
             val underline = SpanStyle(textDecoration = TextDecoration.Underline)
             val copyright = stringResource(R.string.copyright)

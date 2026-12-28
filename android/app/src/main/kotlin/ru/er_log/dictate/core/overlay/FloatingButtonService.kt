@@ -194,12 +194,21 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             PasteAccessibilityService.holder.get() != null
 
-        fun toggle(context: Context, enable: Boolean) {
+        fun enabled(context: Context) =
+            context.getSharedPreferences("setup", MODE_PRIVATE).getBoolean("overlay", true)
+
+        fun setEnabled(context: Context, value: Boolean) {
+            context.getSharedPreferences("setup", MODE_PRIVATE).edit().putBoolean("overlay", value).apply()
+            reconcile(context)
+        }
+
+        fun reconcile(context: Context) {
+            val enable = enabled(context) && allowed(context)
+            if (enable && running.value) return
             val intent = Intent(context, FloatingButtonService::class.java)
             try {
                 if (!enable) context.stopService(intent)
-                else if (allowed(context)) ContextCompat.startForegroundService(context, intent)
-                else Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()
+                else ContextCompat.startForegroundService(context, intent)
             } catch (e: RuntimeException) {
                 Journal.event("Overlay request denied", e)
                 Toast.makeText(context, R.string.overlay_failed, Toast.LENGTH_LONG).show()

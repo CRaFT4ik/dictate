@@ -22,6 +22,9 @@ import org.koin.androidx.compose.koinViewModel
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.diagnostics.Journal
 import ru.er_log.dictate.feature.models.ModelShortcut
+import ru.er_log.dictate.feature.permissions.ui.*
+import ru.er_log.dictate.core.overlay.FloatingButtonService
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +36,14 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    val permissions = koinViewModel<PermissionsViewModel>()
+    val status by permissions.uiState.collectAsStateWithLifecycle()
+    val grant = rememberPermissionRequest(permissions)
+    var enabled by remember { mutableStateOf(FloatingButtonService.enabled(context)) }
+    LifecycleResumeEffect(context) {
+        enabled = FloatingButtonService.enabled(context)
+        onPauseOrDispose { }
+    }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) },
             navigationIcon = { IconButton(onClick = onBack) {
@@ -41,11 +52,15 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
     }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PermissionWarning(status, grant)
             ModelShortcut(onModels)
             overlay?.let {
                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
-                    OverlayControls(it, viewModel::setOverlay)
+                    OverlayControls(it, enabled, { value ->
+                        enabled = value
+                        FloatingButtonService.setEnabled(context, value)
+                    }, viewModel::setOverlay)
                 }
             }
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,

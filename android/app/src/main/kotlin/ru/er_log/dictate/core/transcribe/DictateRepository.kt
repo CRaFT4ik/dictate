@@ -1,5 +1,7 @@
 package ru.er_log.dictate.core.transcribe
 
-public interface DictateRepository {
-    public suspend fun transcribe(wav: ByteArray): TranscribeResult
+import kotlinx.coroutines.channels.ReceiveChannel
+
+internal interface DictateRepository {
+    suspend fun transcribe(audio: ReceiveChannel<FloatArray>, preview: (String) -> Unit): TranscribeResult
 }

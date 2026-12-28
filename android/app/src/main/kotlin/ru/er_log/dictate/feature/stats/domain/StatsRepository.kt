@@ -1,19 +1,22 @@
 package ru.er_log.dictate.feature.stats.domain
 
+import java.time.LocalDate
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Domain-layer contract for querying aggregated word counts from persisted recognition events.
- *
- * Implementations live in the `data` layer and must not be imported by the UI or domain directly.
- */
-public interface StatsRepository {
+internal data class DailyWords(val date: LocalDate, val words: Long)
 
-    /**
-     * Returns a [Flow] that emits the total number of recognised words within the given [period].
-     *
-     * The flow re-emits whenever the underlying data changes (e.g., after a new dictation session).
-     * Never emits negative values; emits `0L` when there are no events for the period.
-     */
-    public fun wordsForPeriod(period: Period): Flow<Long>
+internal data class WeekStats(
+    val days: List<DailyWords>,
+    val phrases: Int,
+    val seconds: Double?,
+) {
+    val words = days.sumOf { it.words }
+
+    // One short utterance can give a misleading rate. Weight the sample by recorded time.
+    val wordsPerMinute = seconds?.takeIf { it >= 30 }?.let { (words * 60.0 / it).roundToInt() }
+}
+
+internal interface StatsRepository {
+    val week: Flow<WeekStats>
 }

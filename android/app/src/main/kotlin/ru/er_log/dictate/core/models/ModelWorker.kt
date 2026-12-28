@@ -52,7 +52,7 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
             ?: return@withContext Result.failure()
         if (model in store.library.value.installed) return@withContext Result.success()
         val dir = File(store.root, ".download-$id")
-        val archive = File(dir, "model.zip")
+        val archive = File(dir, "model.tar.bz2")
         val staged = File(dir, "model")
         val context = applicationContext
         try {

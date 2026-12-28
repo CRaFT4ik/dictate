@@ -1,32 +1,76 @@
 package ru.er_log.dictate.core.accessibility
 
+import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo as Node
+import androidx.annotation.RequiresApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import ru.er_log.dictate.core.diagnostics.Journal
 
-/** Replace only the selected range. Leave the clipboard alone on a successful insertion. */
 internal class PasteControllerImpl : PasteController {
     override suspend fun paste(text: String, target: InputTarget): PasteResult {
         val service = PasteAccessibilityService.holder.get() ?: return PasteResult.NotAvailable
+        fun focused() = service.focusedInput()?.takeIf {
+            PasteAccessibilityService.target.value === target && target.matches(it)
+        }
         return try {
-            val node = service.focusedInput() ?: return PasteResult.NoFocus
-            if (PasteAccessibilityService.target.value !== target || !target.matches(node)) return PasteResult.NoFocus
+            val node = focused() ?: return PasteResult.NoFocus
             val old = node.text?.toString().orEmpty()
             val edit = insertAtSelection(old, node.textSelectionStart, node.textSelectionEnd, text,
-                node.isShowingHintText) ?: return PasteResult.NoFocus
-            val changed = node.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
-                putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.first)
-            })
-            if (!changed) return PasteResult.NoFocus
-            node.performAction(Node.ACTION_SET_SELECTION, Bundle().apply {
-                putInt(Node.ACTION_ARGUMENT_SELECTION_START_INT, edit.second)
-                putInt(Node.ACTION_ARGUMENT_SELECTION_END_INT, edit.second)
-            })
-            PasteResult.Success
+                node.isShowingHintText)
+            // Let the editor handle its own composing region, formatting and selection.
+            // AccessibilityInputConnection is main-thread only and commitText returns void.
+            if (Build.VERSION.SDK_INT >= 33 && withContext(Dispatchers.Main.immediate) {
+                    PasteAccessibilityService.target.value === target && commit(service, node, text)
+                }) {
+                repeat(6) {
+                    delay(60)
+                    val after = focused() ?: return PasteResult.NoFocus
+                    if (after.text?.toString().orEmpty() != old || edit?.first == old) {
+                        Journal.event("Editor committed dictation")
+                        return PasteResult.Success
+                    }
+                }
+            }
+            // Never replace an unknown selection, a stale snapshot or a changed field.
+            val current = focused() ?: return PasteResult.NoFocus
+            if (edit == null || current.text?.toString().orEmpty() != old ||
+                current.textSelectionStart != node.textSelectionStart ||
+                current.textSelectionEnd != node.textSelectionEnd) return PasteResult.NoFocus
+            if (!current.performAction(Node.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, edit.first)
+                })) return PasteResult.NoFocus
+            repeat(5) {
+                delay(50)
+                val updated = focused() ?: return PasteResult.NoFocus
+                if (updated.text?.toString() == edit.first) {
+                    updated.performAction(Node.ACTION_SET_SELECTION, Bundle().apply {
+                        putInt(Node.ACTION_ARGUMENT_SELECTION_START_INT, edit.second)
+                        putInt(Node.ACTION_ARGUMENT_SELECTION_END_INT, edit.second)
+                    })
+                    Journal.event("Editor accepted text action")
+                    return PasteResult.Success
+                }
+            }
+            PasteResult.NoFocus
         } catch (_: IllegalStateException) {
             PasteResult.NoFocus
         } catch (_: SecurityException) {
             PasteResult.NotAvailable
         }
+    }
+
+    @RequiresApi(33)
+    private fun commit(service: PasteAccessibilityService, node: Node, text: String): Boolean {
+        val input = service.inputMethod ?: return false
+        if (!input.currentInputStarted || input.currentInputEditorInfo?.packageName != node.packageName?.toString()) {
+            return false
+        }
+        val connection = input.currentInputConnection ?: return false
+        connection.commitText(text, 1, null)
+        return true
     }
 }
 

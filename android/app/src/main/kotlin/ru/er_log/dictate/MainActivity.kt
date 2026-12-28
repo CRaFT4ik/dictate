@@ -1,6 +1,12 @@
 package ru.er_log.dictate
 
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
+import ru.er_log.dictate.core.accessibility.PasteAccessibilityService
+import ru.er_log.dictate.feature.permissions.ui.SetupScreen
 import android.content.Intent
 import ru.er_log.dictate.core.overlay.FloatingButtonService
 import ru.er_log.dictate.core.tile.OverlayTileService
@@ -38,13 +44,23 @@ class MainActivity : ComponentActivity() {
         super.onPostResume()
         if (enableOverlay) {
             enableOverlay = false
-            FloatingButtonService.toggle(this, true)
+            FloatingButtonService.setEnabled(this, true)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                // A service bind may finish after the settings activity has returned.
+                PasteAccessibilityService.connected.collect {
+                    FloatingButtonService.reconcile(this@MainActivity)
+                }
+            }
+        }
+        val setup = getSharedPreferences("setup", MODE_PRIVATE)
+        val firstRoute = if (setup.getBoolean("complete", false)) "home" else "setup"
         enableOverlay = savedInstanceState == null && intent.action == OverlayTileService.OPEN_OVERLAY
         showModels = savedInstanceState == null && intent.action == MODEL_SCREEN
         setContent {
@@ -67,15 +83,22 @@ class MainActivity : ComponentActivity() {
                 }
                 // NavHost seeks these transitions as the system back gesture advances or cancels.
                 NavHost(
-                    navController = navController, startDestination = "home",
+                    navController = navController,
+                    startDestination = firstRoute,
                     popEnterTransition = {
                         slideInHorizontally(tween(320)) { -it / 5 } +
                             scaleIn(initialScale = 0.94f, animationSpec = tween(320))
                     },
                     popExitTransition = { slideOutHorizontally(tween(320)) { it } },
                 ) {
+                    composable("setup") {
+                        SetupScreen(openModels) {
+                            setup.edit().putBoolean("complete", true).apply()
+                            navController.navigate("home") { popUpTo("setup") { inclusive = true } }
+                        }
+                    }
                     composable("home") {
-                        HomeScreen(onModels = openModels, onNavigateToSettings = { navController.navigate("settings") })
+                        HomeScreen(onNavigateToSettings = { navController.navigate("settings") })
                     }
                     composable("models") {
                         ModelsScreen(onBack = { navController.popBackStack() })

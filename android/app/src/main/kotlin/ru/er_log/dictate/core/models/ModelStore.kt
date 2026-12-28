@@ -7,7 +7,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.vosk.Model
 import java.io.File
 
 internal data class Library(val installed: Set<SpeechModel>, val active: SpeechModel?)
@@ -17,14 +16,13 @@ internal class ModelStore(context: Context) {
     val root = context.noBackupFilesDir
     private val preferences = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    private var loaded: Model? = null
+    private var loaded: SpeechEngine? = null
     private val state = MutableStateFlow(scan(preferences.getString("active", null)))
     val library = state.asStateFlow()
 
     private fun scan(selected: String?): Library {
-        // Also recognize complete installations from the original bundled APK.
         val installed = SpeechModel.entries.filterTo(linkedSetOf()) { model ->
-            isCompleteModel(File(root, model.id))
+            model.isComplete(File(root, model.id))
         }
         return Library(installed, installed.find { it.id == selected } ?: installed.firstOrNull())
     }
@@ -45,11 +43,13 @@ internal class ModelStore(context: Context) {
 
     suspend fun install(model: SpeechModel, staged: File) = lock.withLock {
         val directory = File(root, model.id)
-        if (!isCompleteModel(directory)) {
+        if (!model.isComplete(directory)) {
             if (directory.exists()) check(directory.deleteRecursively())
             check(staged.renameTo(directory))
         }
         refresh(state.value.active)
+        // These downloaded caches are incompatible with the new decoder.
+        File(root, if (model == SpeechModel.RU) "vosk-model-small-ru-0.22" else "vosk-model-small-en-us-0.15").deleteRecursively()
     }
 
     suspend fun delete(model: SpeechModel) = withContext(Dispatchers.IO) {
@@ -63,9 +63,9 @@ internal class ModelStore(context: Context) {
         }
     }
 
-    suspend fun <T> recognize(block: suspend (Model) -> T): T? = lock.withLock {
+    suspend fun <T> recognize(block: suspend (SpeechEngine) -> T): T? = lock.withLock {
         val active = state.value.active ?: return@withLock null
-        val model = loaded ?: Model(File(root, active.id).absolutePath).also { loaded = it }
+        val model = loaded ?: SpeechEngine.load(active, File(root, active.id)).also { loaded = it }
         block(model)
     }
 }

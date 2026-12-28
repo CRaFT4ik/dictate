@@ -14,9 +14,6 @@
     <string name="settings_clipboard_on_paste_desc">Keep the dictated text in the clipboard after paste</string>
     <string name="settings_vibrate_on_record">Vibrate on record start</string>
     <string name="settings_back">Back</string>
-    <string name="home_stats_week">Week</string>
-    <string name="home_stats_month">Month</string>
-    <string name="home_stats_year">Year</string>
     <string name="models_title">Speech models</string>
     <string name="model_notification">Downloading · %1$s</string>
     <string name="model_cancel">Cancel</string>
@@ -62,22 +59,21 @@
     <string name="clear">Clear</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
-    <string name="stats">Words dictated</string>
     <string name="recording_cancel">Cancel recording</string>
     <string name="log_explain">Includes device details and errors. No audio or dictated text.</string>
-    <string name="overlay_blocked">Can’t enable the switch?</string>
     <string name="overlay_instructions">Find Dictate in the list and allow display over other apps. This lets you move the microphone over other windows.</string>
     <string name="access_instructions">Select Dictate under downloaded apps. This lets Dictate detect an active text field, show the floating button and read and edit that field to insert text. You can still dictate in the app without this access.</string>
     <string name="restricted_title">Restricted setting</string>
     <string name="restricted_info">If Android says this setting is restricted, open App info → ⋮ → Allow restricted settings. Only do this if you trust the APK. Then return to the permission. If the option is missing, your device or administrator may restrict it.</string>
     <string name="app_info">App info</string>
     <string name="open_manually">Open Android settings manually</string>
-    <string name="overlay_picker">Choose Dictate in the list of apps</string>
     <string name="overlay_toggle">Tap to start and stop</string>
     <string name="overlay_tap_hint">In a text field, tap to record and tap again to stop. Drag to move.</string>
     <string name="overlay_size">Size</string>
     <string name="overlay_transparency">Transparency</string>
     <string name="overlay_notification">The button appears in the active text field.</string>
     <string name="configure_access">Set up automatic paste</string>
-    <string name="overlay_access_required">Enable Accessibility to show the button in active text fields.</string>
+    <string name="setup_mic">Dictate needs the microphone to hear your voice. Recording starts only when you press the button.</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_later">Finish setup later in Settings</string>
 </resources>

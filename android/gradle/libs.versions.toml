@@ -20,19 +20,14 @@ androidxTestRunner = "1.6.2"
 androidxTestExtJunit = "1.2.1"
 room = "2.6.1"
 ksp = "2.0.21-1.0.28"
-kotlinxDatetime = "0.6.1"
 datastorePreferences = "1.1.1"
 navigationCompose = "2.8.5"
 
 work = "2.10.1"
-vosk = "0.3.75"
-jna = "5.18.1"
 
 [libraries]
 lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycleRuntimeCompose" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
-vosk = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
-jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
@@ -66,7 +61,6 @@ androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
-kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
 datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastorePreferences" }
 navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
 

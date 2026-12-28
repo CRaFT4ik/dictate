@@ -1,0 +1,14 @@
+<resources>
+    <string name="stats_last_seven">Соңгы 7 көн</string>
+    <string name="stats_pace">%1$d сүз/мин</string>
+    <string name="stats_empty">Көнлек статистиканы күрү өчен бер гыйбарә әйтеп яздырыгыз.</string>
+    <string name="stats_words">Сүзләр</string>
+    <string name="stats_phrases">Гыйбарәләр</string>
+    <string name="stats_duration">Яздыру</string>
+    <string name="stats_subsecond">&lt;1 с</string>
+    <string name="stats_seconds">%1$d с</string>
+    <string name="stats_minutes">%1$dм %2$dс</string>
+    <string name="stats_hours">%1$dсәг %2$dм</string>
+    <string name="stats_daily">Көннәр буенча сүзләр саны</string>
+    <string name="stats_daily_description">%1$s, сүзләр саны, %2$d</string>
+</resources>
