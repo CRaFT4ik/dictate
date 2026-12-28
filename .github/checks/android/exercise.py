@@ -65,10 +65,10 @@ def open_app():
     sh("am start -W -n " + PACKAGE + "/.MainActivity")
     # First-boot launcher ANRs occasionally cover the app on shared runners.
     launcher = d(textMatches="(Quickstep|Pixel Launcher) isn.t responding")
-    wait(lambda: launcher.exists or d(text="Floating button").exists, "first frame")
+    wait(lambda: launcher.exists or d(text="Dictate").exists, "first frame")
     if launcher.exists:
         d(text="Close app").click()
-    d(text="Floating button").must_wait(timeout=25)
+    d(text="Dictate").must_wait(timeout=25)
     time.sleep(.8)
 
 
@@ -80,8 +80,8 @@ def edge_back(right=False):
     time.sleep(.8)
 
 
-def inject():
-    with wave.open("speech.wav") as wav:
+def inject(file="speech.wav"):
+    with wave.open(file) as wav:
         fmt = api.AudioFormat(samplingRate=wav.getframerate(), format=api.AudioFormat.AUD_FMT_S16)
 
         def packets():
@@ -95,7 +95,7 @@ def check_navigation():
     d(text="Tap to start and stop").must_wait()
     for right in [False, True]:
         edge_back(right)
-        d(text="Floating button").must_wait()
+        d(description="Settings").must_wait()
         d(description="Settings").click()
         d(text="Tap to start and stop").must_wait()
     d(text="Speech models").click()
@@ -103,7 +103,7 @@ def check_navigation():
     edge_back()
     d(text="Tap to start and stop").must_wait()
     edge_back(True)
-    d(text="Floating button").must_wait()
+    d(description="Settings").must_wait()
     edge_back()
     wait(lambda: d.app_current()["package"] != PACKAGE, "system back to launcher")
     open_app()
@@ -133,6 +133,7 @@ def installed(label):
 
 
 def models():
+    d(description="Settings").click()
     d(text="Speech models").click()
     download = d(textStartsWith="Download ·")
     download.must_wait()
@@ -148,13 +149,33 @@ def models():
     print("Notification and cancellation verified")
     time.sleep(.8)
     download[1].click()
-    wait(lambda: installed("In use"), "English model did not install", 180)
+    wait(lambda: installed("In use"), "English model did not install", 300)
     download[0].click()
-    wait(lambda: installed("Use model"), "Russian model did not install", 180)
+    wait(lambda: installed("Use model"), "Russian model did not install", 300)
     time.sleep(.6)
     d(text="Use model").click()
     time.sleep(.7)
     shot("switch")
+    d.press("back")
+    d(textContains="GigaAM").must_wait()
+    d.press("back")
+    d(description="Start dictation").click()
+    d(text="Listening").must_wait()
+    time.sleep(.8)
+    vibration = sh("dumpsys vibrator_manager | grep -i dictate || true")
+    print("Vibration service history:", vibration[-550:])
+    inject("russian.wav")
+    d(description="Stop recording").click()
+    d(description="Start dictation").must_wait(timeout=60)
+    d.swipe(.5, .82, .5, .13, .45)
+    time.sleep(.8)
+    shot("russian")
+    d(textContains="похвал").must_wait()
+    assert d(textContains="дуб").exists or d(textContains="любви").exists
+    print("GigaAM Russian microphone recognition verified")
+    d.swipe(.5, .2, .5, .9, .4)
+    d(description="Settings").click()
+    d(text="Speech models").click()
     d(text="Use model").click()
     time.sleep(.7)
     d(description="Delete model")[0].click()
@@ -164,6 +185,7 @@ def models():
     download.must_wait()
     d.press("back")
     d(textContains="English (US)").must_wait()
+    d.press("back")
     print("Model installation, switching and deletion verified")
 
 
@@ -176,20 +198,27 @@ def speech():
     d(text="Listening").must_wait()
     shot("recording")
     inject()
+    d(textContains="zero").must_wait(timeout=15)
+    shot("partial")
+    started = time.monotonic()
     d(description="Stop recording").click()
-    time.sleep(3)
-    d.swipe(.5, .82, .5, .22, .45)
     wait(lambda: d(description="Start dictation").exists, "decoding", 50)
+    print("Live partial verified. Stop to idle in seconds:", round(time.monotonic() - started, 2))
+    time.sleep(.7)
+    d(text="Last 7 days").must_wait()
+    shot("stats")
+    d.swipe(.5, .82, .5, .32, .45)
+    time.sleep(.7)
     if not d(text="Copy").exists:
         d.swipe(.5, .82, .5, .22, .45)
     d(text="Copy").must_wait()
     shot("history")
-    d(text="Copy").click()
+    if not d(textContains="zero").exists:
+        d.swipe(.5, .2, .5, .46, .35)
+    d(text="Copy")[0].click()
     wait(lambda: "zero" in controller.getClipboard(Empty(), timeout=4).text.lower(), "clipboard")
     print("Offline microphone, recognition, history and copy verified")
-    d(text="Month").click()
-    time.sleep(.5)
-    shot("stats")
+    d.swipe(.5, .2, .5, .9, .4)
     d.swipe(.5, .2, .5, .9, .4)
     time.sleep(.8)
 
@@ -198,7 +227,7 @@ def overlay():
     assert "allow" in sh("appops get " + PACKAGE + " SYSTEM_ALERT_WINDOW")
     # UiAutomation suppresses Android accessibility services. Enable the
     # actual service, then return to Dictate so it refreshes permissions.
-    x, y = d(text="Floating button").center()
+
 
     def connect_service():
         d.stop_uiautomator()
@@ -211,7 +240,6 @@ def overlay():
     sh("input keyevent HOME")
     sh("am start -W -n " + PACKAGE + "/.MainActivity")
     time.sleep(2)
-    sh(f"input tap {x} {y}")
     wait(lambda: "FloatingButtonService" in sh("dumpsys activity services " + PACKAGE), "overlay service")
     sh("am start -W -n test.dictate.editor/.Editor")
     time.sleep(2)
@@ -269,7 +297,8 @@ def overlay():
     inject()
     sh(f"input tap {x} {y}")
     # Keep UiAutomation disconnected until offline decoding and paste finish.
-    time.sleep(18)
+    wait(lambda: len(mic_pixels("after-stop")) > 200, "external decoding", 40)
+    time.sleep(.7)
     d.start_uiautomator()
     editor = d(className="android.widget.EditText")
     wait(lambda: "zero" in editor.get_text(), "external insertion", 10)
@@ -286,8 +315,30 @@ def overlay():
     # The preview belongs inside settings. The actual window must not
     # cover the checkbox at the position to which it was dragged.
     assert sum(controls.getpixel(point) == (129, 241, 197) for point in moved_mint) < 50
+    toggle = d(text="Floating button")
+    def overlay_checked():
+        # Compose may expose the text separately from the checked parent.
+        from xml.etree import ElementTree
+        nodes = ElementTree.fromstring(d.dump_hierarchy()).iter("node")
+        for node in nodes:
+            if node.get("checkable") == "true" and any(n.get("text") == "Floating button" for n in node.iter("node")):
+                return node.get("checked") == "true"
+        return None
+
+    assert overlay_checked(), "floating button default"
+    toggle.click()
+    d.press("back")
+    d(description="Settings").click()
+    toggle.must_wait()
+    time.sleep(.6)
+    assert overlay_checked() is False
+    toggle.click()
+    wait(overlay_checked, "floating button switch")
+    time.sleep(.6)
     d(text="Tap to start and stop").click()
     d(textContains="hold to record").must_wait()
+    d.swipe(.5, .84, .5, .56, .5)
+    time.sleep(.7)
     for title in ["Size", "Transparency"]:
         slider = d(description=title)
         slider.must_wait()
@@ -298,8 +349,11 @@ def overlay():
     assert not d(text="60 dp").exists and not d(text="0%").exists
     d.press("back")
     time.sleep(.8)
-    # The same window should resize in place and use the new mode immediately.
+    # Reconnect after revocation and check the new size and mode.
     connect_service()
+    sh("input keyevent HOME")
+    sh("am start -W -n " + PACKAGE + "/.MainActivity")
+    wait(lambda: "FloatingButtonService" in sh("dumpsys activity services " + PACKAGE), "auto reconnect")
     sh("am start -W -n test.dictate.editor/.Editor")
     time.sleep(2)
     screen = capture("custom-editor")
@@ -343,6 +397,8 @@ def report():
     d(text="Tap to start and stop").must_wait()
     time.sleep(.6)
     d.swipe(.5, .82, .5, .23, .4)
+    if not d(text="Share diagnostic log").exists:
+        d.swipe(.5, .82, .5, .23, .4)
     d(text="Share diagnostic log").click()
     d(text="Fixture").click()
     d(text="Crash report verified").must_wait()
@@ -352,16 +408,19 @@ def report():
 try:
     sh("logcat -c")
     open_app()
-    for code, title in [("ru", "Плавающая кнопка"), ("tt", "Йөзмә төймә"), ("en", "Floating button")]:
+    d(text="Allow microphone").must_wait()
+    shot("setup")
+    d(text="Continue").click()
+    d(resourceId="com.android.permissioncontroller:id/permission_allow_foreground_only_button").click()
+    d(text="Allow display over other apps").must_wait()
+    for code, title in [("ru", "Продолжить"), ("tt", "Дәвам итү"), ("en", "Continue")]:
         sh(f"cmd locale set-app-locales {PACKAGE} --user 0 --locales {code}")
         d(text=title).must_wait(timeout=20)
         time.sleep(1)
         shot(code)
     print("Android per-app language selection verified")
-    d(text="Automatic paste").must_wait()
-    time.sleep(1)
-    shot("home")
-    d(text="Floating button").click()
+    d(text="Continue").click()
+    d(text="Open Settings").click()
     wait(lambda: d.app_current()["package"] == "com.android.settings", "overlay settings")
     d(text="Dictate").must_wait(timeout=20)
     time.sleep(.6)
@@ -378,6 +437,12 @@ try:
     d(text="Dictate").must_wait()
     d.press("back")
     open_app()
+    d(text="Automatic paste").must_wait()
+    d(text="Finish setup later in Settings").click()
+    d(description="Settings").must_wait()
+    time.sleep(.7)
+    assert not d(text="Floating button").exists and not d(text="Speech models").exists
+    shot("home")
     d(text="Automatic paste").click()
     d(text="App info").must_wait()
     time.sleep(.6)

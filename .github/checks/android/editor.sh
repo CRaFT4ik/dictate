@@ -19,7 +19,7 @@ cat >AndroidManifest.xml <<'XML'
 </manifest>
 XML
 javac --release 11 -cp "$sdk" -d classes Editor.java
-d8 --min-api 26 --lib "$sdk" classes/test/dictate/editor/Editor.class
+d8 --min-api 26 --lib "$sdk" classes/test/dictate/editor/Editor*.class
 aapt2 link -I "$sdk" --manifest AndroidManifest.xml -o editor.apk
 zip -q editor.apk classes.dex
 keytool -genkeypair -keystore "$RUNNER_TEMP/editor.p12" -storepass android -alias editor -keyalg RSA -dname CN=Fixture

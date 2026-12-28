@@ -9,6 +9,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.text.InputType;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -51,6 +53,13 @@ public class Editor extends Activity {
             LinearLayout panel = new LinearLayout(this);
             panel.setOrientation(LinearLayout.VERTICAL);
             plain = field;
+            // Many rich editors accept input from keyboards but reject wholesale replacement.
+            plain.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public boolean performAccessibilityAction(View view, int action, Bundle args) {
+                    if (action == AccessibilityNodeInfo.ACTION_SET_TEXT) return false;
+                    return super.performAccessibilityAction(view, action, args);
+                }
+            });
             numeric = new EditText(this);
             numeric.setInputType(InputType.TYPE_CLASS_NUMBER);
             numeric.setHint("Number");
