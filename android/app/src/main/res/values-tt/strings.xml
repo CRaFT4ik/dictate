@@ -76,6 +76,7 @@
     <string name="setup_background">Модель фонда йөкләнә. Dictate кушымтасын хәзер үк ача аласыз. Модель урнаштырылгач, әйтеп яза аласыз.</string>
     <string name="model_loading">Модель йөкләнә</string>
     <string name="setup_mic">Тавышыгызны яздыру өчен микрофон кирәк. Яздыру төймәгә баскач кына башлана.</string>
+    <string name="setup_step">Адым %1$d / %2$d</string>
     <string name="setup_continue">Дәвам итү</string>
     <string name="setup_later">Соңрак көйләүләрдә тәмамлау</string>
 </resources>

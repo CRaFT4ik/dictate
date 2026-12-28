@@ -76,6 +76,7 @@
     <string name="setup_background">Модель скачивается в фоне. Можете открыть Dictate сейчас, а начать диктовку — после установки.</string>
     <string name="model_loading">Загрузка модели</string>
     <string name="setup_mic">Микрофон нужен для диктовки. Запись начинается только по нажатию кнопки.</string>
+    <string name="setup_step">Шаг %1$d из %2$d</string>
     <string name="setup_continue">Продолжить</string>
     <string name="setup_later">Завершить позже в настройках</string>
 </resources>

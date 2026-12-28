@@ -4,6 +4,8 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -102,6 +104,29 @@ internal fun PermissionWarning(state: PermissionsUiState, grant: (Permission) ->
 }
 
 @Composable
+private fun SetupProgress(completed: List<Boolean>, current: Int) {
+    val colors = MaterialTheme.colorScheme
+    val accent = if (colors.background.luminance() < .5f) Color(0xFFFFB870) else Color(0xFF984700)
+    Row(Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        completed.forEachIndexed { index, done ->
+            val active = index == current
+            val color by animateColorAsState(when {
+                active -> accent
+                done -> colors.primary
+                else -> colors.outline
+            }, label = "Setup segment color")
+            val height by animateDpAsState(when {
+                active -> 8.dp
+                done -> 5.dp
+                else -> 3.dp
+            }, spring(.85f, 450f), label = "Setup segment height")
+            Box(Modifier.weight(1f).height(height).background(color, CircleShape))
+        }
+    }
+}
+
+@Composable
 internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
     val vm = koinViewModel<PermissionsViewModel>()
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -114,27 +139,25 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
         return
     }
     val downloading = jobs.values.any { !it.state.isFinished }
-    val missing = state.missing()
-    val step = when {
-        library.active == null && !downloading -> 0
-        missing != null -> steps.indexOf(missing) + 1
-        else -> 4
-    }
+    val completed = listOf(library.active != null || downloading) +
+        steps.map { state.statuses[it] == PermissionStatus.GRANTED }
+    val step = completed.indexOf(false).takeIf { it >= 0 } ?: completed.size
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(Modifier.safeDrawingPadding().widthIn(max = 600.dp).fillMaxHeight()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                    if (step < completed.size) {
+                        Text(stringResource(R.string.setup_step, step + 1, completed.size),
+                            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = Color(0xFF102E2A)) {
                     VoiceRibbon(remember { MutableStateFlow(0f) }, false, false, Modifier.fillMaxWidth().height(135.dp))
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(4) { i ->
-                        val color by animateColorAsState(if (i <= step) colors.primary else colors.outlineVariant,
-                            label = "Setup progress")
-                        Box(Modifier.weight(1f).height(5.dp).background(color, CircleShape))
-                    }
-                }
+                SetupProgress(completed, step)
                 AnimatedContent(step, transitionSpec = {
                     slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start) togetherWith
                         slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Start)
@@ -166,7 +189,7 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
                 }
                 DownloadCards(models, jobs)
             }
-            if (step < 4) TextButton(
+            if (step < completed.size) TextButton(
                 onClick = finish,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
                 colors = ButtonDefaults.textButtonColors(

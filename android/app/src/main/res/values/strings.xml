@@ -79,6 +79,7 @@
     <string name="setup_background">Your model is downloading in the background. You can open Dictate now and start dictating once it’s installed.</string>
     <string name="model_loading">Downloading model</string>
     <string name="setup_mic">Dictate needs the microphone to hear your voice. Recording starts only when you press the button.</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_later">Finish setup later in Settings</string>
 </resources>
