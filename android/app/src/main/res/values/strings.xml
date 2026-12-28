@@ -71,7 +71,9 @@
     <string name="overlay_tap_hint">In a text field, tap to record and tap again to stop. Drag to move.</string>
     <string name="overlay_size">Size</string>
     <string name="overlay_transparency">Transparency</string>
-    <string name="overlay_notification">The button appears in the active text field.</string>
+    <string name="overlay_notification">Floating button is on</string>
+    <string name="disable_overlay">Turn off button</string>
+    <string name="overlay_notification_settings">Notification settings</string>
     <string name="configure_access">Set up automatic paste</string>
     <string name="setup_configured">Permissions granted</string>
     <string name="setup_background">Your model is downloading in the background. You can open Dictate now and start dictating once it’s installed.</string>

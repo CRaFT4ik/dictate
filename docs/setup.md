@@ -56,6 +56,8 @@ Enable the Dictate accessibility service to detect the focused editor and insert
 
 Choose a language on first launch. While the model downloads, grant permissions and open the app. You can follow progress during setup, on the home screen and in Settings. The floating button starts automatically when you return from system settings with the required permissions. Disable it in Dictate settings if needed.
 
+To hide the floating button notification, expand it and tap **Notification settings**. Turn off only the **Dictate overlay** channel. Model downloads have their own notification channel.
+
 In **Settings → Speech models**, choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.
 
 The studio previews English as you speak. For Russian, it refines the preview about every two seconds and finalizes each phrase at a pause. External editors receive the final text once when recording stops.

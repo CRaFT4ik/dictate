@@ -62,7 +62,11 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         super.onCreate()
         try {
             if (!allowed(this)) return fail()
-            startForeground(1001, notification())
+            val notifications = getSystemService(NotificationManager::class.java)
+            notifications.createNotificationChannel(
+                NotificationChannel(CHANNEL, getString(R.string.floating_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            startForeground(NOTICE, notification(recording = false))
             val type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             val window = if (Build.VERSION.SDK_INT >= 30) {
                 val display = getSystemService(android.hardware.display.DisplayManager::class.java)
@@ -100,6 +104,20 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
                     starting = false
                     running.value = true
                     Journal.event("Overlay attached")
+                    launch {
+                        session.capture.map { it?.source == Source.Overlay && !it.processing }
+                            .onStart { emit(false) }.distinctUntilChanged().drop(1).collect { recording ->
+                                // Update the existing notice without starting a microphone service from the background.
+                                if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                                    == PackageManager.PERMISSION_GRANTED) {
+                                    try {
+                                        notifications.notify(NOTICE, notification(recording))
+                                    } catch (e: SecurityException) {
+                                        Journal.event("Overlay notification permission changed", e)
+                                    }
+                                }
+                            }
+                    }
                     PasteAccessibilityService.target.collect { field ->
                         val recording = session.capture.value
                         if (recording?.source == Source.Overlay && recording.target !== field) {
@@ -155,6 +173,13 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            STOP_RECORDING -> session.finish(Source.Overlay)
+            DISABLE -> {
+                val capture = session.capture.value
+                if (capture?.source != Source.Overlay || capture.processing) setEnabled(this, false)
+            }
+        }
         return START_NOT_STICKY
     }
 
@@ -178,19 +203,34 @@ class FloatingButtonService : LifecycleService(), SavedStateRegistryOwner {
         super.onDestroy()
     }
 
-    private fun notification(): Notification {
-        val channel = "dictate_overlay"
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(channel, getString(R.string.floating_notification_channel),
-                NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+    private fun notification(recording: Boolean): Notification {
+        val action = if (recording) STOP_RECORDING else DISABLE
+        val label = if (recording) R.string.dictate_stop else R.string.disable_overlay
+        val control = PendingIntent.getService(this, 0,
+            Intent(this, FloatingButtonService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+        // Android requires a foreground notification for the microphone service.
+        // Leave the download channel alone when the user silences the overlay.
+        val preferences = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL)
+        val configure = PendingIntent.getActivity(this, 0, preferences, PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle(getString(R.string.app_name)).setContentText(getString(R.string.overlay_notification))
-            .setContentIntent(open).setOngoing(true).build()
+        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_mic)
+            .setContentTitle(getString(if (recording) R.string.listening else R.string.overlay_notification))
+            .setSilent(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .setContentIntent(open).setOngoing(true)
+            .addAction(0, getString(label), control)
+            .apply {
+                if (!recording) addAction(0, getString(R.string.overlay_notification_settings), configure)
+            }.build()
     }
 
     companion object {
+        private const val CHANNEL = "dictate_overlay"
+        private const val NOTICE = 1001
+        private const val DISABLE = "ru.er_log.dictate.DISABLE_OVERLAY"
+        private const val STOP_RECORDING = "ru.er_log.dictate.STOP_OVERLAY_RECORDING"
         private val running = MutableStateFlow(false)
         val isRunning = running.asStateFlow()
 
