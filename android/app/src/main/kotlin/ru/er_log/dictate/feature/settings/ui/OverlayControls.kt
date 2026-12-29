@@ -84,7 +84,7 @@ private fun Adjustment(title: String, value: Int, unit: String, min: Int, max: I
                        change: (Int) -> Unit) {
     val display = "$value$unit"
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(title, Modifier.weight(1f).animateContentSize(tween(280)), style = MaterialTheme.typography.bodyLarge)
         Text(display, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.primary)
     }

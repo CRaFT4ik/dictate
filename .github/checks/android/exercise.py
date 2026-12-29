@@ -499,6 +499,13 @@ def check_language_picker():
         d(text=expected_title).must_wait(timeout=15)
         time.sleep(.8)
 
+    if os.getenv("CHECKOUT_APK") == "true":
+        # English is also the emulator default. These choices must update even
+        # when the effective language of every string remains unchanged.
+        choose("App language", "English", "Settings")
+        d(text="English").must_wait()
+        choose("App language", "System default", "Settings")
+        d(text="System default").must_wait()
     choose("App language", "Русский", "Настройки")
     assert "ru" in sh("cmd locale get-app-locales " + PACKAGE + " --user 0")
     choose("Язык интерфейса", "Татарча", "Көйләүләр")
@@ -598,7 +605,14 @@ try:
         with motion("speech") if os.getenv("RECORD_SPEECH") == "true" else nullcontext():
             speech()
         overlay()
-        check_language_picker()
+        with motion("language-switch"):
+            sh("logcat -b events -c")
+            check_language_picker()
+            lifecycle = sh("logcat -b events -d -s wm_on_create_called wm_on_destroy_called")
+            restarts = [line for line in lifecycle.splitlines() if PACKAGE + ".MainActivity" in line]
+            print("Language switch activity events:", restarts)
+            if os.getenv("CHECKOUT_APK") == "true":
+                assert not restarts, "Language change recreated MainActivity"
     except Exception:
         shot("failure")
         (EVIDENCE / "failure.xml").write_text(d.dump_hierarchy())

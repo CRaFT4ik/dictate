@@ -2,6 +2,8 @@ package ru.er_log.dictate.feature.settings.ui
 
 import ru.er_log.dictate.core.i18n.InterfaceLanguage
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -35,14 +37,14 @@ internal fun LanguagePreference(
     var choosing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { choosing = true }.padding(18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).animateContentSize(tween(280))) {
             Text(labels.language, style = MaterialTheme.typography.titleMedium)
-            AnimatedContent(language, transitionSpec = {
-                slideInVertically { it } togetherWith slideOutVertically { -it }
-            }, label = "Interface language") {
+            AnimatedContent(language to language.label(labels.systemLanguage), transitionSpec = {
+                slideInVertically(tween(280)) { it } togetherWith slideOutVertically(tween(280)) { -it }
+            }, label = "Interface language") { (option, name) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LanguageFlag(it)
-                    Text(it.label(labels.systemLanguage), style = MaterialTheme.typography.bodyMedium,
+                    LanguageFlag(option)
+                    Text(name, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary)
                 }
             }

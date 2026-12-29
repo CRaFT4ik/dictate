@@ -127,6 +127,7 @@ jobs:
         if: ${{ !cancelled() && steps.release_install.outcome == 'success' }}
         env:
           PYTHONPATH: .
+          CHECKOUT_APK: ${{ inputs.release_tag == 'checkout' }}
           RECORD_SPEECH: ${{ inputs.record_speech }}
         run: python -u .github/checks/android/exercise.py
       - name: Stop and remove the test device

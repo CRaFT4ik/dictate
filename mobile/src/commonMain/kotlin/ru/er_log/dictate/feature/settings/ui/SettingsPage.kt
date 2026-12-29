@@ -1,6 +1,12 @@
 package ru.er_log.dictate.feature.settings.ui
 
 import ru.er_log.dictate.core.i18n.InterfaceLanguage
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +52,11 @@ fun SettingsPage(
 ) {
     val colors = MaterialTheme.colorScheme
     Scaffold(topBar = {
-        TopAppBar(title = { Text(labels.settingsTitle) },
+        TopAppBar(title = {
+            AnimatedContent(labels.settingsTitle, transitionSpec = {
+                slideInVertically(tween(280)) { it } togetherWith slideOutVertically(tween(280)) { -it }
+            }, label = "Settings title") { Text(it) }
+        },
             navigationIcon = { IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, labels.settingsBack)
             } })
@@ -67,7 +77,8 @@ fun SettingsPage(
             }
             updates()
             Spacer(Modifier.weight(1f))
-            Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.CenterHorizontally).animateContentSize(tween(280)),
+                horizontalAlignment = Alignment.CenterHorizontally) {
                 TextButton(onClick = shareLog,
                     colors = ButtonDefaults.textButtonColors(contentColor = colors.onSurfaceVariant)) {
                     Icon(Icons.Default.Share, null, Modifier.size(16.dp))
@@ -85,7 +96,7 @@ fun SettingsPage(
 private fun Preference(label: String, checked: Boolean, change: (Boolean) -> Unit, detail: String? = null) {
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).animateContentSize(tween(280))) {
             Text(label, style = MaterialTheme.typography.titleMedium)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

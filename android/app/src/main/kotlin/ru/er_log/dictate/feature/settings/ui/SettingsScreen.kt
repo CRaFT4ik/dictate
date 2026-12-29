@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,9 @@ import ru.er_log.dictate.feature.permissions.ui.*
 import ru.er_log.dictate.core.overlay.FloatingButtonService
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
+private fun applicationLanguage() =
+    InterfaceLanguage.from(AppCompatDelegate.getApplicationLocales()[0]?.language)
+
 @Composable
 fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinViewModel(), onBack: () -> Unit) {
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
@@ -35,8 +39,12 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
     val permissions = koinViewModel<PermissionsViewModel>()
     val status by permissions.uiState.collectAsStateWithLifecycle()
     val grant = rememberPermissionRequest(permissions)
+    // A switch between System and an identical explicit locale may not emit
+    // a configuration change. Also re-read the choice on return from Settings.
+    var language by remember(LocalConfiguration.current) { mutableStateOf(applicationLanguage()) }
     var enabled by remember { mutableStateOf(FloatingButtonService.enabled(context)) }
     LifecycleResumeEffect(context) {
+        language = applicationLanguage()
         enabled = FloatingButtonService.enabled(context)
         onPauseOrDispose { }
     }
@@ -58,8 +66,11 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
         setClipboardOnPaste = viewModel::setClipboardOnPaste,
         vibrate = vibrate,
         setVibrateOnRecord = viewModel::setVibrateOnRecord,
-        language = InterfaceLanguage.from(AppCompatDelegate.getApplicationLocales()[0]?.language),
-        setLanguage = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it.tag)) },
+        language = language,
+        setLanguage = { choice ->
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(choice.tag))
+            language = choice
+        },
         shareLog = { scope.launch { Journal.share(context) } },
         updates = { UpdateCard(settings = true) },
     ) {
