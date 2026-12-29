@@ -19,6 +19,7 @@ final class Editor: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let controller = UIViewController()
         editor.font = .preferredFont(forTextStyle: .body)
+        editor.textContainerInset = UIEdgeInsets(top: 88, left: 16, bottom: 16, right: 16)
         editor.text = "Note: replace me·"
         controller.view = editor
         let window = UIWindow(frame: UIScreen.main.bounds)

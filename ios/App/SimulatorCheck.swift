@@ -66,12 +66,38 @@ enum SimulatorCheck {
                         AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue
                     ])
                     guard client.recording else { return finish("ERROR: late interruption end stopped recording") }
-                    for i in stride(from: 0, to: data.count, by: 2048) {
-                        AppleSpeechKt.feed(client: client, bytes: data.subdata(in: i..<min(i + 2048, data.count)))
+                    if externalEditor {
+                        playIntoRecorder(data, client)
+                    } else {
+                        for i in stride(from: 0, to: data.count, by: 2048) {
+                            AppleSpeechKt.feed(client: client, bytes: data.subdata(in: i..<min(i + 2048, data.count)))
+                        }
+                        checkInsertion()
                     }
-                    if externalEditor { handOff(client) } else { checkInsertion() }
                 }
             } catch { finish("ERROR: \(error)") }
+        }
+    }
+
+    // During real dictation the model loads and produces previews while
+    // the user speaks. Do not enqueue an entire recording on the main queue
+    // immediately before moving the process into the background.
+    private static func playIntoRecorder(_ pcm: Data, _ client: MobileClient) {
+        let bytesPerSecond = 16_000 * MemoryLayout<Float>.size
+        let packet = 512 * MemoryLayout<Float>.size
+        var position = 0
+        Timer.scheduledTimer(withTimeInterval: Double(packet) / Double(bytesPerSecond), repeats: true) { timer in
+            guard client.recording else {
+                timer.invalidate()
+                return finish("ERROR: recording interrupted during playback")
+            }
+            let end = min(position + packet, pcm.count)
+            AppleSpeechKt.feed(client: client, bytes: pcm.subdata(in: position..<end))
+            position = end
+            if position == pcm.count {
+                timer.invalidate()
+                handOff(client)
+            }
         }
     }
 
