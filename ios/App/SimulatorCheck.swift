@@ -67,7 +67,10 @@ enum SimulatorCheck {
                     ])
                     guard client.recording else { return finish("ERROR: late interruption end stopped recording") }
                     if externalEditor {
-                        playIntoRecorder(data, client)
+                        // A live input tap continues sending samples during the
+                        // pause between finishing a sentence and switching apps.
+                        let silence = Data(count: 16_000 * MemoryLayout<Float>.size)
+                        playIntoRecorder(data + silence, client)
                     } else {
                         for i in stride(from: 0, to: data.count, by: 2048) {
                             AppleSpeechKt.feed(client: client, bytes: data.subdata(in: i..<min(i + 2048, data.count)))

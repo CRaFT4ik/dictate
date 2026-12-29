@@ -13,6 +13,7 @@ final class Recorder {
     private var standbyUntil: Date?
     private var task = UIBackgroundTaskIdentifier.invalid
     private var converting = false
+    private var decodingStarted = Date.distantPast
     private var armed = false
     private var startTime = Date()
     private var result: Session.Snapshot?
@@ -100,8 +101,11 @@ final class Recorder {
     func end() {
         armed = false
         converting = true
+        decodingStarted = Date()
+        Journal.write("Finishing audio. Keyboard request: \(request != nil)")
         task = UIApplication.shared.beginBackgroundTask { [weak self] in
             guard let self else { return }
+            Journal.write("Background time expired. Pending inference: \(self.converting)")
             if self.result != nil { self.shutdown() } else { self.interrupt() }
         }
         if request == nil || UserDefaults.standard.string(forKey: "standby") != "true" { closeEngine() }
@@ -110,6 +114,8 @@ final class Recorder {
 
     func finish(_ text: String) {
         converting = false
+        let elapsed = Int(Date().timeIntervalSince(decodingStarted) * 1000)
+        Journal.write("Stop to result: \(elapsed) ms. Empty: \(text.isEmpty)")
         if let request, !text.isEmpty {
             let reply = Session.Snapshot(session: session, state: "result", time: Date(), request: request, text: text)
             result = reply
