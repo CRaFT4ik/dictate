@@ -15,7 +15,7 @@ Dictate into a chat, editor or terminal. Dictate transcribes speech on your devi
 
 ## Desktop
 
-1. Extract the archive, open Dictate and choose a microphone and model. Filter by your languages. TinyASR, GigaAM Multilingual v2 and Whisper can detect the spoken language. With TinyASR, select Auto and pause between languages.
+1. Extract the archive, open Dictate and choose a microphone and model. Filter by your languages. TinyASR, GigaAM Multilingual v2 and Whisper can detect the spoken language. With TinyASR, pause between languages.
 2. Place the cursor in a text field. Hold **Ctrl + Space** on Windows and Linux or **⌃ ⇧ Space** on Mac.
 3. Speak and release the keys to insert the text. To save a transcript to history only, use the microphone button in Dictate.
 
