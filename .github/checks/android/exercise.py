@@ -501,9 +501,13 @@ def overlay():
 
 def check_language_picker():
     def choose(title, option, expected_title):
-        if not d(text=title).exists:
+        row = d(text=title)
+        if not row.exists:
             d.swipe(.5, .82, .5, .25, .45)
-        d(text=title).click()
+            # screenrecord can leave accessibility one frame behind the fling.
+            row.must_wait(timeout=15)
+            time.sleep(.8)
+        row.click()
         d(text=option).must_wait()
         time.sleep(.5)
         shot("languages-" + option)
@@ -514,10 +518,11 @@ def check_language_picker():
     if os.getenv("CHECKOUT_APK") == "true":
         # English is also the emulator default. These choices must update even
         # when the effective language of every string remains unchanged.
-        choose("App language", "English", "Settings")
-        d(text="English").must_wait()
+        # Setup already selected English explicitly via Android settings.
         choose("App language", "System default", "Settings")
         d(text="System default").must_wait()
+        choose("App language", "English", "Settings")
+        d(text="English").must_wait()
     choose("App language", "Русский", "Настройки")
     assert "ru" in sh("cmd locale get-app-locales " + PACKAGE + " --user 0")
     choose("Язык интерфейса", "Татарча", "Көйләүләр")
