@@ -95,7 +95,9 @@ def inject(file="speech.wav"):
                 yield silence
             while chunk := wav.readframes(320):
                 yield api.AudioPacket(format=fmt, audio=chunk)
-            for _ in range(15):
+            # Keep QEMU's microphone open beyond the 800 ms phrase boundary.
+            # Closing the stream does not guarantee delivery of trailing silence.
+            for _ in range(100):
                 yield silence
         def realtime():
             # gRPC can pull an entire WAV ahead of the emulated microphone.
@@ -189,8 +191,11 @@ def models():
     vibration = sh("dumpsys vibrator_manager | grep -i dictate || true")
     print("Vibration service history:", vibration[-550:])
     inject("russian.wav")
-    d(textContains="похвал").must_wait(timeout=15)
+    preview = d(textContains="похвал").wait(timeout=30)
     shot("russian-preview")
+    if not preview:
+        (EVIDENCE / "russian-preview.xml").write_text(d.dump_hierarchy())
+        print("Missing preview, checking the final transcript separately")
     d(description="Stop recording").click()
     d(description="Start dictation").must_wait(timeout=60)
     d.swipe(.5, .82, .5, .13, .45)
@@ -198,6 +203,7 @@ def models():
     shot("russian")
     d(textContains="похвал").must_wait()
     assert d(textContains="дуб").exists or d(textContains="любви").exists
+    assert preview, "GigaAM final transcript passed but preview did not contain похвал"
     print("GigaAM Russian microphone recognition verified")
     d.swipe(.5, .2, .5, .9, .4)
     d(description="Settings").click()
