@@ -22,3 +22,7 @@ __pycache__/
 /ios/Dictate.xcodeproj/
 /ios/Generated/
 /ios/Assets.xcassets/
+/native/build/
+/dictation/libdictate_asr.so
+/dictation/libdictate_asr.dylib
+/dictation/dictate_asr.dll
