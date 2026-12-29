@@ -76,6 +76,19 @@ jobs:
           export DICTATE_HOME="$RUNNER_TEMP/Application Support/Dictate"
           "$app/Contents/MacOS/Dictate" --smoke-test
           "$app/Contents/MacOS/Dictate" --smoke-test
+          # Exercise on-demand PyTorch installation in the relocated app runtime.
+          # Weights and packages stay outside the signed app and the release ZIP.
+          "$DICTATE_HOME"/python-*/bin/python3.12 -I -B - "$app/Contents/Resources/worker.py" <<'PY'
+          import runpy, sys
+          runpy.run_path(sys.argv[1])
+          from dictation.engine import ensure_multilingual_deps
+          ensure_multilingual_deps()
+          import torch, torchaudio, soundfile, omegaconf, sentencepiece
+          from transformers import AutoModel
+          spec = torchaudio.transforms.MelSpectrogram(sample_rate=16000)(torch.zeros(16000))
+          assert spec.shape[0] == 128 and torch.isfinite(spec).all()
+          print("GigaAM dependencies ready:", torch.__version__, torchaudio.__version__)
+          PY
           codesign --verify --strict "$app"
       - uses: actions/upload-artifact@v4
         with:

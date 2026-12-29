@@ -2,6 +2,7 @@
 """Backend installation, device selection and inference. No desktop imports."""
 
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -290,6 +291,11 @@ def _gpu_for(backend, gpu):
 
 def _ensure_torch_flavor(want_cuda):
     """Install torch, and replace a CPU build if --gpu asked for CUDA."""
+    if sys.platform == "darwin" and platform.machine() == "arm64" and not want_cuda:
+        # Keep the audio extension and torch on matching macOS 13+ wheels.
+        ensure_deps([(name, name + "==2.9.1") for name, _ in GIGAAM_TORCH_DEPS],
+                    "PyTorch", extra_args=("--only-binary=:all:",), together=True)
+        return
     ensure_deps(
         GIGAAM_TORCH_DEPS, "PyTorch (CUDA)" if want_cuda else "PyTorch (CPU)",
         extra_args=("--index-url", TORCH_CUDA_INDEX) if want_cuda else (),
@@ -313,6 +319,13 @@ def _ensure_torch_flavor(want_cuda):
     sys.exit(0)
 
 
+def ensure_multilingual_deps(want_cuda=False):
+    _ensure_torch_flavor(want_cuda)
+    ensure_deps([(imp, package) for imp, package in GIGAAM_DEPS if imp != "pyannote.audio"]
+                + [("soundfile", "soundfile")], "GigaAM Multilingual")
+    _downgrade_transformers_v5()
+
+
 def load_model(backend, model_name, *, gpu=None, speech=None, speech_languages=(), status=lambda phase: None):
     """Installs the right deps for the chosen device and falls back to CPU."""
     from .catalog import select_language
@@ -328,10 +341,7 @@ def load_model(backend, model_name, *, gpu=None, speech=None, speech_languages=(
         loader = _load_sherpa
     elif backend == "multilingual":
         from . import multilingual
-        _ensure_torch_flavor(device == "cuda")
-        ensure_deps([(imp, package) for imp, package in GIGAAM_DEPS if imp != "pyannote.audio"]
-                    + [("soundfile", "soundfile")], "GigaAM Multilingual")
-        _downgrade_transformers_v5()
+        ensure_multilingual_deps(device == "cuda")
         source = multilingual.resolve(status)
         loader = multilingual.load
     elif backend == "gigaam":

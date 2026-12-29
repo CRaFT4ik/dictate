@@ -10,6 +10,12 @@ import certifi
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+# The app owns this interpreter. A global pip "user" or "target" setting
+# would put packages outside the worker's isolated import path.
+os.environ["PIP_CONFIG_FILE"] = os.devnull
+os.environ["PIP_USER"] = "0"
+for key in ("PIP_TARGET", "PIP_PREFIX", "PIP_REQUIRE_VIRTUALENV"):
+    os.environ.pop(key, None)
 
 from dictation import studio
 from dictation.macos_runtime import cleanup_runtimes

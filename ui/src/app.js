@@ -2,6 +2,11 @@
 const $ = (id) => document.getElementById(id);
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
 const labels = {
+  pipDisk: ["Недостаточно места для компонентов модели. Освободите место и повторите.", "Free up space to install model components and retry.", "Модель өчен урын бушатыгыз һәм кабатлагыз."],
+  pipProxy: ["Не удалось скачать компоненты модели через прокси. Проверьте SOCKS5.", "Could not download model components through the proxy. Check SOCKS5.", "Модельне прокси аша йөкләп булмады. SOCKS5 көйләүләрен тикшерегез."],
+  pipCert: ["Не удалось проверить сертификат сервера при загрузке компонентов модели.", "Could not verify the server certificate while downloading model components.", "Модельне йөкләгәндә сервер сертификатын тикшереп булмады."],
+  pipNetwork: ["Загрузка компонентов модели прервалась. Проверьте подключение и повторите.", "Model download interrupted. Check your connection and retry.", "Йөкләү өзелде. Челтәрне тикшерегез һәм кабатлагыз."],
+  pipPermission: ["Нет доступа к папке установки компонентов модели.", "Cannot write to the model component folder.", "Модель папкасына язып булмый."],
   speechEdit: ["Ещё языки", "More languages", "Башка телләр"],
   speechMain: ["Основной", "Primary", "Төп"],
   speechFiltered: ["По языкам", "Matching models", "Телләр буенча"],
@@ -603,7 +608,7 @@ function renderSpeechChips() {
   container.replaceChildren();
   speechChoices.forEach((code, index) => {
     const name = state.catalog.names[code];
-    const chip = element(container, "button", index ? name + "  ×" : name + "  ▾");
+    const chip = element(container, "button", index ? name + "  ×" : t("speechMain") + ": " + name + "  ▾");
     chip.type = "button";
     if (!index) {
       chip.title = t("speechMain");
