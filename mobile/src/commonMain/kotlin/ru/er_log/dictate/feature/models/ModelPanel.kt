@@ -21,7 +21,7 @@ import ru.er_log.dictate.core.models.*
 @Composable
 fun ModelLink(
     active: SpeechModel?, title: String, emptyLabel: String,
-    onClick: () -> Unit, modifier: Modifier = Modifier, code: String? = null,
+    onClick: () -> Unit, modifier: Modifier = Modifier, languages: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(),
@@ -30,10 +30,10 @@ fun ModelLink(
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                AnimatedContent(active, transitionSpec = {
+                AnimatedContent(active to languages, transitionSpec = {
                     slideInVertically { it } togetherWith slideOutVertically { -it }
-                }, label = "Active model") { model ->
-                    Text(model?.let { it.label(code?.takeIf(it.codes::contains) ?: it.codes.first()) + " · " + it.title } ?:
+                }, label = "Active model") { (model, label) ->
+                    Text(model?.let { (label ?: it.label(it.codes.first())) + " · " + it.title } ?:
                         emptyLabel,
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }

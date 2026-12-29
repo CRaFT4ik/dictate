@@ -2,6 +2,9 @@
 package ru.er_log.dictate.core.models
 
 const val TINY_URL = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models"
+const val LID_SIZE = 3878012L
+const val LID_DISK = 4443098L
+const val LID_HASH = "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79"
 const val VAD_SIZE = 1936861L
 const val VAD_DISK = 2204103L
 const val VAD_HASH = "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"

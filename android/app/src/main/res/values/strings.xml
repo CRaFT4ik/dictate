@@ -96,6 +96,8 @@
     <string name="check_updates">Check for updates</string>
     <string name="interface_language">App language</string>
     <string name="system_language">System default</string>
+    <string name="speech_detect">Detect spoken language</string>
+    <string name="speech_detect_hint">TinyASR listens for your selected languages in installed packs. Pause before switching languages.</string>
     <string name="speech_main">Primary</string>
     <string name="speech_extra">More languages</string>
     <string name="speech_find">Find a language</string>

@@ -91,7 +91,7 @@ jobs:
           adb start-server
           export LIBGL_ALWAYS_SOFTWARE=1
           # The headless QEMU binary has stub audio. Use the full binary on a virtual display.
-          nohup xvfb-run -a emulator -avd dictate-test -port 5554 -no-snapshot -no-boot-anim -no-metrics -memory 3072 -gpu host -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          nohup xvfb-run -a emulator -avd dictate-test -port 5554 -no-snapshot -no-boot-anim -no-metrics -cores 4 -memory 3072 -gpu host -feature -Vulkan -grpc 8554 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator_pid=$!
           python -m pip install -q uiautomator2 grpcio-tools pillow
           python -m grpc_tools.protoc -I "$RUNNER_TEMP/emulator/lib" --python_out=. --grpc_python_out=. emulator_controller.proto
@@ -134,6 +134,7 @@ jobs:
         run: |
           sudo dmesg | grep -Ei "qemu|killed process|oom-kill" | tail -8 || true
           grep -v "Sending adb public key" "$RUNNER_TEMP/emulator.log" | tail -30 || true
+          adb logcat -d -s AudioRecord AudioFlinger AudioTrack audioserver | tail -50 || true
           timeout 10 adb -s emulator-5554 emu kill || true
           pulseaudio --kill || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" delete avd -n dictate-test || true

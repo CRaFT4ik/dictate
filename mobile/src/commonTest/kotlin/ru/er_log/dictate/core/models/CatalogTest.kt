@@ -17,6 +17,18 @@ class CatalogTest {
         }
     }
 
+    @Test fun autoOnlyUsesSelectedAndInstalledTinyLanguages() {
+        val main = SpeechModel.TINY_EN_RU_UK
+        val second = SpeechModel.TINY_TT_BA
+        val choices = listOf("ru", "en", "tt")
+        val installed = setOf(main, second)
+        assertEquals(mapOf("en" to main, "tt" to second), main.additionalLanguages("ru", choices, installed, true))
+        assertEquals(mapOf("en" to main), main.additionalLanguages("ru", choices, setOf(main), true))
+        assertTrue(main.additionalLanguages("ru", choices, installed, false).isEmpty())
+        assertTrue(main.additionalLanguages("uk", choices, installed, true).isEmpty())
+        assertTrue(main.additionalLanguages("ru", listOf("ru"), installed, true).isEmpty())
+    }
+
     @Test fun capacityAccountsForStagingAndUnknownMemory() {
         val model = SpeechModel.TINY_TT_BA
         val mib = 1024L * 1024

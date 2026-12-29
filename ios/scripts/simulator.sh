@@ -38,7 +38,7 @@ check_voice() {
     tar xjOf "$pending" "$model/test_wavs/example.wav" > "$docs/sample.wav"
     echo "d8aaaa18a5098d7c6de0595ae7ac1e64cacd0d4022af3595213bdaf23be77e69  $docs/sample.wav" | shasum -a 256 -c -
   fi
-  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -speechCode "${3:-en}" -setup done -AppleLanguages '(ru)'
+  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -speechCode "${3:-en}" -speechLanguages "en,ru" -setup done -AppleLanguages '(ru)'
   for ((n=0;n<360;n++)); do
     [[ -e "$docs/result.txt" ]] && break
     sleep 1
@@ -56,7 +56,7 @@ check_voice() {
 }
 check_voice sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8 zero
 check_voice sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 похвал ru
-check_voice tinyasr-en-ru-uk похвал ru tinyasr
+check_voice tinyasr-en-ru-uk похвал en tinyasr
 
 # Relaunch against the installed model. A separate foreground app issues
 # the stop command and must receive one result and replace its selection.

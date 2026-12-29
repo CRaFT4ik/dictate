@@ -33,9 +33,13 @@ import ru.er_log.dictate.core.models.*
 
 @Composable
 internal fun ModelShortcut(onClick: () -> Unit, downloading: Boolean, modifier: Modifier = Modifier) {
-    val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
+    val store = koinInject<ModelStore>()
+    val library by store.library.collectAsStateWithLifecycle()
+    val choices by store.languages.collectAsStateWithLifecycle()
+    val automatic by store.automatic.collectAsStateWithLifecycle()
+    val label = library.active?.activeLabel(checkNotNull(library.code), choices, library.installed, automatic)
     ModelLink(library.active, stringResource(R.string.models_title),
-        stringResource(if (downloading) R.string.model_loading else R.string.model_choose), onClick, modifier, library.code)
+        stringResource(if (downloading) R.string.model_loading else R.string.model_choose), onClick, modifier, label)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,10 +96,11 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
         })
     }) { padding ->
         val choices by store.languages.collectAsStateWithLifecycle()
+        val automatic by store.automatic.collectAsStateWithLifecycle()
         if (jobs == null) {
             LinearProgressIndicator(Modifier.padding(padding).fillMaxWidth())
         } else {
-            SpeechCatalog(speechLabels(), choices, store::setLanguages, library.installed,
+            SpeechCatalog(speechLabels(), choices, automatic, store::setAutomatic, store::setLanguages, library.installed,
                 library.active, library.code, Modifier.fillMaxSize().padding(padding)) { model, code, selectCode ->
                 ModelCard(model, code, selectCode, space, resources, library, jobs[model],
                     download = {
@@ -164,4 +169,6 @@ internal fun speechLabels() = SpeechLabels(
     stringResource(R.string.speech_installed),
     stringResource(R.string.speech_done),
     stringResource(R.string.speech_empty),
+    stringResource(R.string.speech_detect),
+    stringResource(R.string.speech_detect_hint),
 )

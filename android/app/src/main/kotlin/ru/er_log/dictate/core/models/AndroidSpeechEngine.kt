@@ -12,6 +12,7 @@ internal fun loadSpeechEngine(model: SpeechModel, dir: File, code: String): Spee
 internal object TinyNative {
     init { System.loadLibrary("dictate_asr") }
     external fun open(model: String, vad: String, language: String): Long
+    external fun addLanguage(handle: Long, lid: String, model: String, language: String): Boolean
     external fun decode(handle: Long, pcm: FloatArray): ByteArray?
     external fun close(handle: Long)
 }
@@ -19,6 +20,12 @@ internal object TinyNative {
 private class TinyEngine(dir: File, code: String) : TinySpeech() {
     private var handle = TinyNative.open(dir.resolve("model.tzf").path,
         dir.resolve("silero_vad.onnx").path, code).also { check(it != 0L) { "TinyASR load failed" } }
+
+    private val lid = dir.resolve("tinylid.bin").path
+
+    override fun addLanguage(path: String, code: String) {
+        check(TinyNative.addLanguage(handle, lid, File(path, "model.tzf").path, code)) { "TinyLID load failed" }
+    }
 
     override fun decode(samples: FloatArray) =
         checkNotNull(TinyNative.decode(handle, samples)) { "TinyASR inference failed" }.decodeToString()

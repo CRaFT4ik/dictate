@@ -93,6 +93,8 @@
     <string name="check_updates">Проверить обновления</string>
     <string name="interface_language">Язык интерфейса</string>
     <string name="system_language">Как в системе</string>
+    <string name="speech_detect">Определять язык по речи</string>
+    <string name="speech_detect_hint">TinyASR выбирает из ваших языков в установленных пакетах. Перед сменой языка сделайте паузу.</string>
     <string name="speech_main">Основной</string>
     <string name="speech_extra">Ещё языки</string>
     <string name="speech_find">Найти язык</string>

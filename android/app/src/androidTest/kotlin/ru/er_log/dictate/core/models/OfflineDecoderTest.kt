@@ -58,9 +58,14 @@ class OfflineDecoderTest {
                 withTimeout(15_000) { while (connectivity.activeNetwork != null) delay(100) }
 
                 val russian = pcm("ru.pcm")
+                val english = pcm("en.pcm")
+                store.setLanguages(listOf("ru", "en"))
+                recognize(store, english, "90210")
+                recognize(store, russian + FloatArray(SAMPLE_RATE) + english, "похвал", "90210")
+                store.setAutomatic(false)
                 recognize(store, russian, "похвал")
                 store.activate(pack, "en")
-                recognize(store, pcm("en.pcm"), "90210")
+                recognize(store, english, "90210")
                 store.activate(pack, "ru")
                 recognize(store, russian, "похвал")
                 check(manager.getWorkInfosForUniqueWork(pack.workName).get().single().id == job.id)

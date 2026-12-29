@@ -93,6 +93,8 @@
     <string name="check_updates">Яңартуларны тикшерү</string>
     <string name="interface_language">Кушымта теле</string>
     <string name="system_language">Системадагыча</string>
+    <string name="speech_detect">Телне сөйләмнән билгеләү</string>
+    <string name="speech_detect_hint">TinyASR урнаштырылган пакетлардагы сайланган телләрне таный. Телне алыштырганда бераз туктап торыгыз.</string>
     <string name="speech_main">Төп</string>
     <string name="speech_extra">Башка телләр</string>
     <string name="speech_find">Тел эзләү</string>

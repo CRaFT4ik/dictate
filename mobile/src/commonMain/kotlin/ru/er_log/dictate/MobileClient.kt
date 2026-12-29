@@ -83,13 +83,23 @@ class MobileClient internal constructor(
     private var input: Channel<FloatArray>? = null
     private var recognition: Job? = null
     private val engineLock = Mutex()
-    private var cached: Pair<Pair<SpeechModel, String>, SpeechEngine>? = null
+    private data class DecoderKey(val model: SpeechModel, val code: String, val extra: Map<String, String>)
+    private var cached: Pair<DecoderKey, SpeechEngine>? = null
+    internal var automatic by mutableStateOf(platform.preference("detectSpeech") != "false")
+        private set
+    internal fun changeAutomatic(value: Boolean) {
+        platform.save("detectSpeech", value.toString())
+        automatic = value
+    }
     internal var preferences by mutableStateOf(speechPreferences(platform.preference("speechLanguages"),
         platform.preference("speechDefault") ?: "en"))
         private set
     private var selectedCode by mutableStateOf(platform.preference("speechCode"))
     internal fun activeCode(model: SpeechModel) =
         selectedCode?.takeIf { model.id == preferred && it in model.codes } ?: model.preferredCode(preferences)
+
+    internal fun activeLabel(model: SpeechModel) =
+        model.activeLabel(activeCode(model), preferences, installations.filterValues { it.path != null }.keys, automatic)
 
     internal fun changePreferences(codes: List<String>) {
         preferences = speechPreferences(codes.joinToString(","), preferences.first())
@@ -107,11 +117,10 @@ class MobileClient internal constructor(
         scope.launch(worker) { engineLock.withLock { releaseEngine() } }
     }
 
-    private fun engine(model: SpeechModel, path: String, code: String): SpeechEngine {
-        val key = model to code
+    private fun engine(key: DecoderKey, path: String): SpeechEngine {
         cached?.let { if (it.first == key) return it.second }
         releaseEngine()
-        return load(model, path, code).also { cached = key to it }
+        return load(key.model, path, key.code).withLanguages(key.extra).also { cached = key to it }
     }
 
     private var sampleCount = 0L
@@ -179,6 +188,10 @@ class MobileClient internal constructor(
             return
         }
         val code = activeCode(model)
+        val ready = installations.filterValues { it.path != null }
+        val extra = model.additionalLanguages(code, preferences, ready.keys, automatic)
+            .mapValues { checkNotNull(ready.getValue(it.value).path) }
+        val key = DecoderKey(model, code, extra)
         val channel = Channel<FloatArray>(384)
         input = channel
         sampleCount = 0
@@ -190,7 +203,7 @@ class MobileClient internal constructor(
                 val text = withContext(worker) {
                     engineLock.withLock {
                         try {
-                            engine(model, path, code).recognize(channel) { partial ->
+                            engine(key, path).recognize(channel) { partial ->
                                 scope.launch {
                                     if (input === channel) preview = partial
                                 }

@@ -5,6 +5,11 @@ import DictateKit
 enum InstallError: Error { case invalid, storage }
 
 struct Archive {
+    static func partURL(_ file: URL, index: Int) -> URL {
+        if index == 0 { return file }
+        return file.appendingPathExtension(index == 1 ? "vad" : "part-\(index)")
+    }
+
     private static func verify(_ file: URL, part: ModelPart) throws {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
@@ -43,14 +48,21 @@ struct Archive {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
         for (index, part) in asset.parts.enumerated() {
-            let source = index == 0 ? file : file.appendingPathExtension("vad")
+            let source = partURL(file, index: index)
             try verify(source, part: part)
             if let name = part.output {
                 try inflate(source, to: staging.appendingPathComponent(name), size: part.disk)
             }
         }
         if asset.parts.count > 1 {
-            try fm.moveItem(at: staging, to: root.appendingPathComponent(asset.id))
+            let target = root.appendingPathComponent(asset.id)
+            // A pre-release two-file pack may still be present. Replace it
+            // only after every new part has passed verification.
+            if fm.fileExists(atPath: target.path) {
+                _ = try fm.replaceItemAt(target, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: target)
+            }
             return
         }
         guard let stream = BZ2_bzopen(file.path, "rb") else { throw InstallError.invalid }

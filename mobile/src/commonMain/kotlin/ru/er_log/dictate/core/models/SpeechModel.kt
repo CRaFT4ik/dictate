@@ -58,15 +58,16 @@ enum class SpeechModel(
 
     constructor(pack: String, size: Long, disk: Long, hash: String, notification: Int, codes: List<String>) :
         this("tinyasr-$pack", codes.joinToString(" · ") { speechNames.getValue(it) }, "TinyASR · INT4",
-            size + VAD_SIZE, disk + VAD_DISK, hash, notification, codes, pack)
+            size + VAD_SIZE + LID_SIZE, disk + VAD_DISK + LID_DISK, hash, notification, codes, pack)
 
     val parts get() = if (tinyPack == null) listOf(ModelPart(url, archiveBytes, diskBytes, sha256)) else listOf(
-        ModelPart(url, archiveBytes - VAD_SIZE, diskBytes - VAD_DISK, sha256, "model.tzf"),
-        ModelPart("$TINY_URL/silero_vad.onnx.gz", VAD_SIZE, VAD_DISK, VAD_HASH, "silero_vad.onnx")
+        ModelPart(url, archiveBytes - VAD_SIZE - LID_SIZE, diskBytes - VAD_DISK - LID_DISK, sha256, "model.tzf"),
+        ModelPart("$TINY_URL/silero_vad.onnx.gz", VAD_SIZE, VAD_DISK, VAD_HASH, "silero_vad.onnx"),
+        ModelPart("$TINY_URL/tinylid.bin.gz", LID_SIZE, LID_DISK, LID_HASH, "tinylid.bin")
     )
 
     val url get() = if (tinyPack != null) "$TINY_URL/$tinyPack.tzf.gz" else "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$id.tar.bz2"
-    val files get() = if (tinyPack != null) setOf("model.tzf", "silero_vad.onnx") else if (this == RU)
+    val files get() = if (tinyPack != null) setOf("model.tzf", "silero_vad.onnx", "tinylid.bin") else if (this == RU)
         setOf("encoder.int8.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "LICENSE")
     else setOf("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
     val workName get() = "download-$id"

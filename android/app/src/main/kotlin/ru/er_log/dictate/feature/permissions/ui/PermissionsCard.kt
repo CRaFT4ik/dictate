@@ -135,6 +135,7 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
     val store = koinInject<ModelStore>()
     val library by store.library.collectAsStateWithLifecycle()
     val choices by store.languages.collectAsStateWithLifecycle()
+    val automatic by store.automatic.collectAsStateWithLifecycle()
     val grant = rememberPermissionRequest(vm)
     val colors = MaterialTheme.colorScheme
     val jobs = rememberModelJobs()
@@ -180,7 +181,7 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
                             else -> R.string.overlay_tap_hint
                         }),
                             style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                        if (index == 0) LanguageChoices(speechLabels(), choices, store::setLanguages)
+                        if (index == 0) LanguageChoices(speechLabels(), choices, automatic, store::setAutomatic, store::setLanguages)
                         Button(onClick = {
                             when {
                                 permission != null -> grant(permission)

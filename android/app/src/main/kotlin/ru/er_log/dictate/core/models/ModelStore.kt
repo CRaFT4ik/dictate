@@ -29,6 +29,13 @@ internal class ModelStore(context: Context) {
     private val speech = MutableStateFlow(speechPreferences(preferences.getString("languages", null),
         java.util.Locale.getDefault().language))
     val languages = speech.asStateFlow()
+    private val detect = MutableStateFlow(preferences.getBoolean("detectSpeech", true))
+    val automatic = detect.asStateFlow()
+
+    fun setAutomatic(value: Boolean) {
+        preferences.edit().putBoolean("detectSpeech", value).apply()
+        detect.value = value
+    }
 
     fun setLanguages(value: List<String>) {
         val codes = speechPreferences(value.joinToString(","), speech.value.first())
@@ -38,6 +45,7 @@ internal class ModelStore(context: Context) {
 
     private val lock = Mutex()
     private var loaded: SpeechEngine? = null
+    private var routes = emptyMap<String, String>()
     private val state = MutableStateFlow(scan(preferences.getString("active", null)))
     val library = state.asStateFlow()
 
@@ -96,9 +104,17 @@ internal class ModelStore(context: Context) {
 
     suspend fun <T> recognize(block: suspend (SpeechEngine) -> T): T? = lock.withLock {
         val active = state.value.active ?: return@withLock null
+        val code = checkNotNull(state.value.code)
+        val extra = active.additionalLanguages(code, speech.value, state.value.installed, detect.value)
+            .mapValues { File(root, it.value.id).path }
+        if (extra != routes) {
+            loaded?.close()
+            loaded = null
+            routes = extra
+        }
         val model = loaded ?: run {
             val start = SystemClock.elapsedRealtime()
-            loadSpeechEngine(active, File(root, active.id), checkNotNull(state.value.code)).also {
+            loadSpeechEngine(active, File(root, active.id), code).withLanguages(extra).also {
                 loaded = it
                 Journal.event("Decoder ready ${active.name} in ${SystemClock.elapsedRealtime() - start} ms")
             }

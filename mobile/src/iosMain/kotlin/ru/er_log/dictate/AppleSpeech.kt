@@ -26,6 +26,12 @@ private class TinyEngine(path: String, language: String) : TinySpeech() {
         dictate_open("$path/model.tzf", "$path/silero_vad.onnx", language)
     ) { "TinyASR load failed" }
 
+    private val lid = "$path/tinylid.bin"
+
+    override fun addLanguage(path: String, code: String) {
+        check(dictate_add_language(handle, lid, "$path/model.tzf", code) == 1) { "TinyLID load failed" }
+    }
+
     override fun decode(samples: FloatArray) = samples.usePinned {
         checkNotNull(dictate_decode(handle, it.addressOf(0), samples.size.toULong())) {
             "TinyASR inference failed"

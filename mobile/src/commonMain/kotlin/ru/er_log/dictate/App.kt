@@ -94,7 +94,7 @@ private fun Home(c: MobileClient, settings: () -> Unit, models: () -> Unit) {
         status = when {
             c.recording -> c.t("listening")
             c.stage == Stage.Decoding -> c.t("working")
-            c.active != null && c.microphone -> c.active!!.let { it.label(c.activeCode(it)) }
+            c.active != null && c.microphone -> c.active!!.let(c::activeLabel)
             else -> c.t("setup")
         },
         settingsLabel = c.t("settings_title"),

@@ -17,12 +17,14 @@ import ru.er_log.dictate.core.models.*
 class SpeechLabels(
     val primary: String, val extra: String, val find: String, val all: String,
     val installed: String, val close: String, val noResults: String,
+    val detect: String, val hint: String,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LanguageChoices(
-    labels: SpeechLabels, choices: List<String>, change: (List<String>) -> Unit,
+    labels: SpeechLabels, choices: List<String>, automatic: Boolean, setAutomatic: (Boolean) -> Unit,
+    change: (List<String>) -> Unit,
 ) {
     var selecting by rememberSaveable { mutableStateOf<String?>(null) }
     FlowRow(Modifier.fillMaxWidth().animateContentSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -32,6 +34,16 @@ fun LanguageChoices(
             InputChip(true, { change(choices - extra) }, { Text(speechNames.getValue(extra) + "  ×") })
         }
         AssistChip({ selecting = "extra" }, { Text("+ " + labels.extra) })
+    }
+    androidx.compose.animation.AnimatedVisibility(choices.size > 1) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(labels.detect, style = MaterialTheme.typography.titleSmall)
+                Text(labels.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(automatic, setAutomatic)
+        }
     }
     selecting?.let { mode ->
         var query by rememberSaveable { mutableStateOf("") }
@@ -74,7 +86,8 @@ fun LanguageChoices(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeechCatalog(
-    labels: SpeechLabels, choices: List<String>, change: (List<String>) -> Unit,
+    labels: SpeechLabels, choices: List<String>, automatic: Boolean, setAutomatic: (Boolean) -> Unit,
+    change: (List<String>) -> Unit,
     installed: Set<SpeechModel>, active: SpeechModel?, activeCode: String?,
     modifier: Modifier = Modifier, card: @Composable (SpeechModel, String, (String) -> Unit) -> Unit,
 ) {
@@ -95,7 +108,13 @@ fun SpeechCatalog(
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("languages") {
-            LanguageChoices(labels, choices) { filter = ""; change(it) }
+            LanguageChoices(labels, choices, automatic, setAutomatic) { filter = ""; change(it) }
+            if (active?.tinyPack != null && activeCode != null && choices.size > 1 && automatic) {
+                val extra = active.additionalLanguages(activeCode, choices, installed, true)
+                val names = (listOf(activeCode) + extra.keys).joinToString(" · ") { speechNames.getValue(it) }
+                Text("TinyASR · $names", style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(filter == "*", { filter = if (filter == "*") "" else "*" }, { Text(labels.all) })
                 FilterChip(filter == "#", { filter = if (filter == "#") "" else "#" },

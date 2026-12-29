@@ -78,7 +78,7 @@ internal fun Setup(c: MobileClient, models: () -> Unit, done: () -> Unit) {
                         1 -> Panel {
                             Title(c.t("select_language"))
                             Hint(c.t("model_help"))
-                            LanguageChoices(speechLabels(c), c.preferences, c::changePreferences)
+                            LanguageChoices(speechLabels(c), c.preferences, c.automatic, c::changeAutomatic, c::changePreferences)
                             Button(models) { Text(c.t("models_title")) }
                         }
                         2 -> Permission(c, true)
@@ -179,7 +179,7 @@ internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) {
     ) {
         if (!c.microphone) Permission(c, false)
         if (!c.keyboard) Permission(c, true)
-        ModelLink(c.active, c.t("models_title"), c.t(if (c.pending) "model_loading" else "model_choose"), models, code = c.active?.let(c::activeCode))
+        ModelLink(c.active, c.t("models_title"), c.t(if (c.pending) "model_loading" else "model_choose"), models, languages = c.active?.let(c::activeLabel))
         Downloads(c)
         KeyboardOptions(c)
     }
