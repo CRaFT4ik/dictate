@@ -154,15 +154,16 @@ def models():
     d(description="Settings").click()
     d(text="Speech models").click()
     download = d(textStartsWith="Download ·")
+    wait(lambda: installed("In use"), "English model did not install", 300)
     download.must_wait()
     if d(textStartsWith="Primary ·").exists:
         d(textStartsWith="Primary ·").click()
         d(className="android.widget.EditText").set_text("Русский")
-        d(text="Русский").click()
+        # The input and result share the same name. The code only appears in the row.
+        d(text="ru", className="android.widget.TextView").click()
         d(textStartsWith="Primary · Русский").must_wait()
         d(textContains="GigaAM").must_wait()
     time.sleep(.7)
-    wait(lambda: installed("In use"), "English model did not install", 300)
     shot("catalog")
     download[0].click()
     d(text="Cancel").must_wait()
@@ -204,6 +205,8 @@ def models():
     installed_filter = d(textStartsWith="Installed ·")
     if installed_filter.exists(timeout=2):
         installed_filter.click()
+        d(textContains="FastConformer").must_wait()
+        time.sleep(.6)
     d(text="Use model").click()
     time.sleep(.7)
     d(description="Delete model")[0].click()
