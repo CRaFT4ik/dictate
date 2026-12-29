@@ -11,8 +11,9 @@ const labels = {
   speechSupported: ["Языки пакета", "Pack languages", "Пакет телләре"],
   autoPause: ["При смене языка сделайте паузу.", "Pause when switching languages.", "Телне алыштырганда туктап торыгыз."],
   multilingual: ["GigaAM · 21 язык. Нужен PyTorch. Можно определять язык автоматически.", "GigaAM · 21 languages. Requires PyTorch. Supports automatic language detection.", "GigaAM · 21 тел. PyTorch кирәк. Телне автомат рәвештә таный ала."],
-  modelStorage: ["Загрузка / на диске", "Download / disk", "Йөкләү / дискта"],
-  modelMemory: ["Ориентир по памяти", "Memory estimate", "Хәтер бәяләмәсе"],
+  modelDownload: ["Загрузка", "Download", "Йөкләү"],
+  modelStorage: ["На диске", "On disk", "Дискта"],
+  modelMemory: ["Оперативная память", "Additional RAM", "Өстәмә оператив хәтер"],
   modelHeavy: ["Требовательная модель", "High memory use", "Күп хәтер кирәк"],
   modelLight: ["Компактная модель", "Compact model", "Җыйнак модель"],
   modelLow: ["Мало свободного места", "Low storage", "Буш урын аз"],
@@ -688,7 +689,8 @@ function showSpeechInfo() {
   if (cached) summary.textContent += " · " + t("modelCached");
   const specs = $("modelSpecs");
   specs.replaceChildren();
-  element(specs, "div", t("modelStorage") + " · " + sizeLabel(size) + " / " + sizeLabel(disk));
+  element(specs, "div", t("modelDownload") + " · " + sizeLabel(size));
+  element(specs, "div", t("modelStorage") + " · " + sizeLabel(disk));
   if (info.reserve) element(specs, "div", t("modelMemory") + " · ≈ " + sizeLabel(info.reserve));
   element(specs, "div", t("speechSupported") + " · " + info.codes.length);
   $("modelLanguages").textContent = info.codes.map(code => cat.names[code]).join(" · ");
