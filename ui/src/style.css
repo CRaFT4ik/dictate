@@ -623,9 +623,11 @@ select,
   border-top: 1px solid var(--line);
 }
 #keys {
+  transition: background-color 180ms, border-color 180ms, box-shadow 180ms;
   justify-content: flex-start;
 }
 #keys.listening {
+  box-shadow: 0 0 0 4px #00a8801a;
   background: #e5f8ee;
   border-color: #00a880;
 }

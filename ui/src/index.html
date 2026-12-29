@@ -40,7 +40,7 @@
  </div>
 </section>
 <div class="under">
- <button id="shortcut" data-tip="shortcut"></button>
+ <button id="shortcut" data-tip="changeShortcut" aria-haspopup="dialog" aria-controls="prefs"></button>
  <button id="engine" data-tip="model"><svg><use href="#model"/></svg><span></span><svg><use href="#down"/></svg></button>
 </div>
 <div id="alert" role="alert" hidden><span></span><button type="button" class="permissionAction" hidden></button><button id="retry" data-i="retry"></button><button id="dismiss" data-tip="close"><svg><use href="#close"/></svg></button></div>
@@ -93,7 +93,7 @@
    <button type="button" id="updateModel"></button>
   </div>
   <label for="keys" data-i="shortcut"></label>
-  <button type="button" id="keys"></button>
+  <button type="button" id="keys" aria-describedby="keyNote keyError"></button>
   <small id="keyNote" data-i="keyNote"></small>
   <small id="keyError" role="alert" hidden></small>
   <div id="shortcutNotice" role="status" hidden>

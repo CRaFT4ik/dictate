@@ -76,6 +76,8 @@ const labels = {
     "Саклагач, модельләрне йөкләү һәм яңарту өчен кулланыла. Адреста күрсәтелгән логин һәм серсүз ачык килеш саклана.",
   ],
   invalidProxy: ["Укажите адрес и порт от 1 до 65535, например 127.0.0.1:1080.", "Enter a host and port from 1 to 65535, e.g. 127.0.0.1:1080.", "Адресны һәм 1 дән 65535 кә кадәр портны кертегез, мәсәлән, 127.0.0.1:1080."],
+  changeShortcut: ["Изменить горячую клавишу", "Change shortcut", "Төймәләр тезмәсен үзгәртү"],
+  captureHint: ["Для кнопки мыши наведите курсор на поле и нажмите её.", "For a mouse shortcut, press the button over this field.", "Тычкан төймәсен билгеләү өчен аны шушы кыр өстендә басыгыз."],
   shortcut: ["Горячая клавиша", "Shortcut", "Төймәләр тезмәсе"],
   autostart: ["Запускать при входе в систему", "Start at login", "Системага кергәндә эшләтү"],
   autostartUnavailable: ["Не удалось проверить автозапуск.", "Could not check login settings.", "Автоматик эшләтүне тикшереп булмады."],
@@ -786,16 +788,19 @@ function syncForm() {
   $("privacy").textContent = t($("keep").checked ? "privacy" : "forget");
   $("keys").textContent = binding ? (combo(modifiers) || t("listen")) : combo(draft);
   $("keys").classList.toggle("listening", binding);
+  $("keyNote").dataset.i = binding ? "captureHint" : "keyNote";
+  $("keyNote").textContent = t($("keyNote").dataset.i);
 }
 let modifiers = [];
-$("keys").onclick = () => {
-  // WebKit on macOS does not necessarily focus a button when clicked.
-  if (isMac) $("keys").focus({ preventScroll: true });
+function beginBinding() {
+  // WebKit does not always focus a clicked button. Keep scrolling independent of focus.
+  $("keys").focus({ preventScroll: true });
   $("keyError").hidden = true;
   modifiers = [];
   binding = true;
   syncForm();
-};
+}
+$("keys").onclick = beginBinding;
 $("keys").onblur = () => {
   binding = false;
   syncForm();
@@ -804,6 +809,7 @@ function capture(e, mouse) {
   if (!binding) return;
   e.preventDefault();
   e.stopPropagation();
+  if (e.repeat) return;
   if (e.key === "Escape") {
     binding = false;
     syncForm();
@@ -987,7 +993,13 @@ $("prefs").onclose = () => {
   send("pause", { value: false });
   locale(state.config.locale);
 };
-$("settings").onclick = $("engine").onclick = $("shortcut").onclick = settings;
+$("settings").onclick = $("engine").onclick = settings;
+$("shortcut").onclick = () => {
+  if ($("prefs").open || !state.models) return;
+  settings();
+  beginBinding();
+  $("keys").scrollIntoView({ block: "center", behavior: reduced.matches ? "auto" : "smooth" });
+};
 // Start on press. The same pointer's click may arrive after the UI turns into Stop.
 let startedOnPress = false;
 $("record").onpointerdown = (event) => {
