@@ -1,5 +1,6 @@
 use super::{EventLoopProxy, Message};
 use global_hotkey::{hotkey::HotKey, GlobalHotKeyEvent, GlobalHotKeyManager};
+use objc2::{define_class, msg_send, rc::Retained, runtime::NSObject, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSCellImagePosition, NSEvent,
     NSEventModifierFlags, NSImage, NSWindow, NSWindowButton,
@@ -18,6 +19,7 @@ use tray_icon::{
 
 pub struct Menus {
     _main: Menu,
+    _minimize: Retained<DictateMinimizeTarget>,
     tray: TrayIcon,
     show: MenuItem,
     settings: MenuItem,
@@ -45,7 +47,11 @@ impl Menus {
     }
 }
 
-pub fn menus(proxy: EventLoopProxy<Message>) -> Result<Menus, Box<dyn std::error::Error>> {
+pub fn menus(
+    native_window: &tao::window::Window,
+    proxy: EventLoopProxy<Message>,
+) -> Result<Menus, Box<dyn std::error::Error>> {
+    let minimize = configure_window(native_window, proxy.clone());
     let show = MenuItem::new("Show Dictate", true, None);
     let settings = MenuItem::new(
         "Settings…",
@@ -121,6 +127,7 @@ pub fn menus(proxy: EventLoopProxy<Message>) -> Result<Menus, Box<dyn std::error
     button.setImagePosition(NSCellImagePosition::ImageLeft);
     let menus = Menus {
         _main: main,
+        _minimize: minimize,
         tray,
         show,
         settings,
@@ -132,17 +139,48 @@ pub fn menus(proxy: EventLoopProxy<Message>) -> Result<Menus, Box<dyn std::error
     Ok(menus)
 }
 
-pub fn configure_minimize(window: &tao::window::Window) {
-    use tao::platform::macos::WindowExtMacOS;
-    // SAFETY: tao owns this NSWindow and its standard button on the main thread.
-    // orderOut: hides it immediately without creating a minimized Dock tile.
-    unsafe {
-        let native = &*window.ns_window().cast::<NSWindow>();
-        if let Some(button) = native.standardWindowButton(NSWindowButton::MiniaturizeButton) {
-            button.setTarget(Some(native));
-            button.setAction(Some(objc2::sel!(orderOut:)));
+// AppKit can obscure a window without a user request to unload its WebView.
+// Route only the yellow button to the tray, without creating a Dock tile.
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = EventLoopProxy<Message>]
+    struct DictateMinimizeTarget;
+
+    impl DictateMinimizeTarget {
+        #[unsafe(method(minimizeDictate:))]
+        fn minimize(&self, _sender: &objc2::runtime::AnyObject) {
+            let _ = self.ivars().send_event(Message::Minimize);
         }
     }
+);
+
+fn configure_window(
+    window: &tao::window::Window,
+    proxy: EventLoopProxy<Message>,
+) -> Retained<DictateMinimizeTarget> {
+    use tao::platform::macos::WindowExtMacOS;
+    let mtm = MainThreadMarker::new().expect("windows run on the main thread");
+    let target = DictateMinimizeTarget::alloc(mtm).set_ivars(proxy);
+    // SAFETY: NSObject.init initializes our allocated target. Tao owns the window
+    // on this thread. Menus retains the target because NSButton does not.
+    unsafe {
+        let target: Retained<DictateMinimizeTarget> = msg_send![super(target), init];
+        let native = &*window.ns_window().cast::<NSWindow>();
+        if let Some(button) = native.standardWindowButton(NSWindowButton::MiniaturizeButton) {
+            button.setTarget(Some(&target));
+            button.setAction(Some(objc2::sel!(minimizeDictate:)));
+        }
+        target
+    }
+}
+
+pub fn show(window: &tao::window::Window) {
+    use tao::platform::macos::WindowExtMacOS;
+    // Tao applies the accessory activation policy at launch, after window creation.
+    // SAFETY: this is the live Tao window on the AppKit thread.
+    unsafe { &*window.ns_window().cast::<NSWindow>() }.setHidesOnDeactivate(false);
+    window.set_visible(true);
 }
 
 pub enum CloseAction {

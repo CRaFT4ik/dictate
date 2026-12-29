@@ -33,6 +33,8 @@ enum Message {
     #[cfg(target_os = "macos")]
     Settings,
     #[cfg(target_os = "macos")]
+    Minimize,
+    #[cfg(target_os = "macos")]
     Shortcut(global_hotkey::GlobalHotKeyEvent),
     #[cfg(target_os = "macos")]
     RestoreClipboard(isize),
@@ -333,9 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(windows))]
     let can_hide = cfg!(target_os = "macos");
     #[cfg(target_os = "macos")]
-    macos::configure_minimize(&window);
-    #[cfg(target_os = "macos")]
-    let menus = macos::menus(proxy.clone())?;
+    let menus = macos::menus(&window, proxy.clone())?;
     #[cfg(target_os = "macos")]
     let mut shortcut = macos::Shortcut::new(proxy.clone())?;
     #[cfg(target_os = "macos")]
@@ -390,6 +390,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 macos::CloseAction::Quit => *flow = ControlFlow::Exit,
                 macos::CloseAction::Cancel => {}
             },
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(Message::Minimize) if view.is_some() => {
+                hide(&window, &mut view, &mut worker);
+            }
             Event::UserEvent(Message::Toggle)
                 if view.is_some() && can_hide && window.is_visible() =>
             {
@@ -398,6 +402,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Event::UserEvent(Message::Toggle | Message::Show) => {
                 // WebView2 rejects the zero-size client area of a minimized HWND.
                 window.set_minimized(false);
+                #[cfg(target_os = "macos")]
+                macos::show(&window);
+                #[cfg(not(target_os = "macos"))]
                 window.set_visible(true);
                 if view.is_none() {
                     match create_view(&window, proxy.clone()) {
@@ -626,12 +633,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => *flow = ControlFlow::Exit,
             Event::UserEvent(Message::Quit) => *flow = ControlFlow::Exit,
-            Event::MainEventsCleared
-                if can_hide
-                    && view.is_some()
-                    && (window.is_minimized()
-                        || (cfg!(target_os = "macos") && !window.is_visible())) =>
-            {
+            Event::MainEventsCleared if can_hide && view.is_some() && window.is_minimized() => {
                 hide(&window, &mut view, &mut worker);
             }
             Event::LoopDestroyed => {
