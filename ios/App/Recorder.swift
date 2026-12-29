@@ -5,7 +5,7 @@ import DictateKit
 final class Recorder {
     private var engine = AVAudioEngine()
     private let audio = AVAudioSession.sharedInstance()
-    private var generation = UUID()
+    private var microphone: MicrophoneInput?
     private var session = UUID().uuidString
     private var timer: Timer?
     private var receiver = Session.Receiver()
@@ -50,6 +50,7 @@ final class Recorder {
         result = nil
         startTime = Date()
         captureStart = mach_absolute_time()
+        microphone?.arm(at: captureStart)
         armed = true
         if UserDefaults.standard.string(forKey: "settings_vibrate_on_record") != "false" {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -66,32 +67,22 @@ final class Recorder {
     private func startEngine() throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0,
-              let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
-              let converter = AVAudioConverter(from: format, to: mono) else { throw CocoaError(.featureUnsupported) }
-        let epoch = generation
+        let source = try MicrophoneInput(format: format)
+        microphone = source
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, time in
-            let count = AVAudioFrameCount(ceil(Double(buffer.frameLength) * 16000 / format.sampleRate)) + 32
-            guard let output = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: count) else { return }
-            var consumed = false
-            var error: NSError?
-            let status = converter.convert(to: output, error: &error) { _, flag in
-                if consumed { flag.pointee = .noDataNow; return nil }
-                consumed = true
-                flag.pointee = .haveData
-                return buffer
-            }
-            if status == .error {
-                DispatchQueue.main.async { if self?.generation == epoch { self?.interrupt() } }
-                return
-            }
-            guard output.frameLength > 0, let samples = output.floatChannelData?[0] else { return }
-            let data = Data(bytes: samples, count: Int(output.frameLength) * MemoryLayout<Float>.size)
-            let stamp = time.hostTime
-            DispatchQueue.main.async {
-                guard let self, self.armed, self.generation == epoch, let client = self.client,
-                      stamp == 0 || stamp >= self.captureStart else { return }
-                AppleSpeechKt.feed(client: client, bytes: data)
+            do {
+                guard let packet = try source.packet(buffer, at: time.isHostTimeValid ? time.hostTime : 0) else { return }
+                DispatchQueue.main.async {
+                    guard let self, self.armed, self.microphone === source,
+                          self.captureStart == packet.start, let client = self.client else { return }
+                    AppleSpeechKt.feed(client: client, bytes: packet.bytes)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard let self, self.microphone === source else { return }
+                    Journal.write("Microphone conversion failed: \(error)")
+                    self.interrupt()
+                }
             }
         }
         installed = true
@@ -102,6 +93,7 @@ final class Recorder {
     private var installed = false
     func end() {
         armed = false
+        microphone?.arm(at: nil)
         converting = true
         decodingStarted = Date()
         Journal.write("Finishing audio. Keyboard request: \(request != nil)")
@@ -198,7 +190,7 @@ final class Recorder {
     func resetAudio() {
         // All nodes and converters from the old media server are invalid.
         // Release the graph without interacting with its orphaned input tap.
-        generation = UUID()
+        microphone = nil
         installed = false
         engine = AVAudioEngine()
         interrupt()
@@ -209,7 +201,7 @@ final class Recorder {
     }
 
     private func closeEngine() {
-        generation = UUID()
+        microphone = nil
         guard installed else { return }
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)

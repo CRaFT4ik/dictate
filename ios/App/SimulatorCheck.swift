@@ -56,7 +56,8 @@ enum SimulatorCheck {
                 precondition(file.processingFormat.sampleRate == 16000 && file.processingFormat.channelCount == 1)
                 let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
                 try file.read(into: buffer)
-                let data = Data(bytes: buffer.floatChannelData![0], count: Int(buffer.frameLength) * 4)
+                let english = ProcessInfo.processInfo.arguments.contains("--download")
+                let data = try microphoneSample(buffer, rate: english ? 44100 : 48000, channels: english ? 1 : 2)
                 DispatchQueue.main.async {
                     let center = NotificationCenter.default
                     center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
@@ -80,6 +81,46 @@ enum SimulatorCheck {
                 }
             } catch { finish("ERROR: \(error)") }
         }
+    }
+
+    // Reproduce common microphone formats in packets that do not divide
+    // evenly into 16 kHz. Both recognizers must understand the converted PCM.
+    private static func microphoneSample(_ sample: AVAudioPCMBuffer, rate: Int, channels: Int) throws -> Data {
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Double(rate), channels: AVAudioChannelCount(channels)),
+              let block = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024),
+              let output = block.floatChannelData, let input = sample.floatChannelData?[0] else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let source = try MicrophoneInput(format: format)
+        block.frameLength = 1024
+        for channel in 0..<channels {
+            for i in 0..<1024 { output[channel][i] = 0.9 }
+        }
+        source.arm(at: 1)
+        guard try source.packet(block, at: 1) != nil else { throw CocoaError(.fileReadCorruptFile) }
+        source.arm(at: nil)
+        guard try source.packet(block, at: 2) == nil else { throw CocoaError(.fileReadCorruptFile) }
+        source.arm(at: 4)
+        guard try source.packet(block, at: 3) == nil else { throw CocoaError(.fileReadCorruptFile) }
+
+        let frames = Int(sample.frameLength) * rate / 16000
+        var pcm = Data()
+        for offset in stride(from: 0, to: frames, by: 1024) {
+            let count = min(1024, frames - offset)
+            block.frameLength = AVAudioFrameCount(count)
+            for i in 0..<count {
+                let value = input[(offset + i) * 16000 / rate]
+                for channel in 0..<channels { output[channel][i] = value }
+            }
+            if let packet = try source.packet(block, at: UInt64(4 + offset)) {
+                guard packet.start == 4 else { throw CocoaError(.fileReadCorruptFile) }
+                pcm.append(packet.bytes)
+            }
+        }
+        let samples = pcm.count / MemoryLayout<Float>.size
+        guard abs(samples - Int(sample.frameLength)) < 160 else { throw CocoaError(.fileReadCorruptFile) }
+        Journal.write("Converted \(rate) Hz, \(channels) channels to \(samples) mono samples")
+        return pcm
     }
 
     // During real dictation the model loads and produces previews while
