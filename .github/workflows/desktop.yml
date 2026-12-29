@@ -5,12 +5,18 @@ on:
     paths-ignore: ['TASKS.md', 'AGENTS.md', 'ARCHITECTURE.md', 'README.md', 'README.ru.md', 'docs/**', 'ios/**', 'mobile/src/iosMain/**', 'mobile/src/nativeInterop/**', 'mobile/src/commonTest/**', '.github/checks/**', '.github/workflows/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      preview_apk:
+        description: Build signed Android preview APKs only (repository owner, feature/ios-kmp)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   package:
+    if: ${{ !inputs.preview_apk }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,6 +86,12 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    env:
+      SIGN_APKS: >-
+        ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+            (github.event_name == 'workflow_dispatch' && inputs.preview_apk &&
+             github.ref == 'refs/heads/feature/ios-kmp' && github.actor == github.repository_owner &&
+             github.triggering_actor == github.repository_owner) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +121,7 @@ jobs:
           path: android/app/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
       - name: Sign and verify APKs
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: env.SIGN_APKS == 'true'
         env:
           STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -134,7 +146,7 @@ jobs:
             grep -F 'certificate SHA-256 digest: 560302564427a3734f19c209c42f1af9cfab1604fdf8a4b68c7fa22e9ac095f6' "$RUNNER_TEMP/certificate"
           done
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: env.SIGN_APKS == 'true'
         with:
           name: client-android
           path: signed/*.apk
