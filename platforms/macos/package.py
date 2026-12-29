@@ -68,7 +68,7 @@ def build_app(binary, dist):
         )
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         for name in ("platforms/macos/worker.py", "wav_utils.py", "hallucinations.txt", "LICENSE",
-                     "LICENSE-APACHE-2.0.txt", "ui/fonts/Manrope-OFL.txt"):
+                     "LICENSE-APACHE-2.0.txt", "THIRD-PARTY-NOTICES.txt", "ui/fonts/Manrope-OFL.txt"):
             shutil.copy2(ROOT / name, resources)
         (resources / "dictation").mkdir()
         for module in (ROOT / "dictation").glob("*.py"):
@@ -76,6 +76,9 @@ def build_app(binary, dist):
         icon(resources, stage)
         runtime(resources, stage)
         identity = os.getenv("DICTATE_SIGN_IDENTITY") or "-"
+        library = resources / "dictation/libdictate_asr.dylib"
+        shutil.copy2(ROOT / "dictation" / library.name, library)
+        subprocess.run(["codesign", "--force", "--sign", identity, library], check=True)
         subprocess.run(["codesign", "--force", "--sign", identity, app], check=True)
         subprocess.run(["codesign", "--verify", "--strict", app], check=True)
         archive = stage / "Dictate-macos.zip"

@@ -247,7 +247,7 @@ def sync_payload(home):
     if not modules:
         raise RuntimeError("Missing dictation package")
     (appdir / "dictation").mkdir(exist_ok=True)
-    for name in [*PAYLOAD_FILES, *(f"dictation/{p.name}" for p in modules)]:
+    for name in [*PAYLOAD_FILES, "dictation/dictate_asr.dll", *(f"dictation/{p.name}" for p in modules)]:
         src = resource(name)
         dst = appdir / name
         if not dst.exists() or _digest(dst) != _digest(src):

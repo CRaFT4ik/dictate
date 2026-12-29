@@ -40,7 +40,7 @@ def main():
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise SystemExit(f"Run dictate.py or client.py to configure {CONFIG_FILE}: {exc}")
     ensure_deps([("numpy", "numpy"), ("flask", "flask")], "server")
-    recognizer = load_model(backend, name, gpu=True if "--gpu" in sys.argv else None)
+    recognizer = load_model(backend, name, speech=config.get("speech_language"), gpu=True if "--gpu" in sys.argv else None)
     app = create_app(recognizer, name, HallucinationFilter(HALLUC_FILE))
     app.run(host=os.getenv("DICTATE_HOST", "127.0.0.1"),
             port=int(os.getenv("DICTATE_PORT", "7531")), threaded=False)

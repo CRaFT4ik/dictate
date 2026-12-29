@@ -107,6 +107,7 @@ def build(clean):
         for d in (DIST, WORK):
             shutil.rmtree(d, ignore_errors=True)
 
+    subprocess.run([sys.executable, PROJECT / "native/build.py", "desktop"], check=True)
     ui = PROJECT / "ui"
     subprocess.run(["cargo", "build", "--locked", "--release"], cwd=ui, check=True)
     data = [
@@ -117,6 +118,7 @@ def build(clean):
         PROJECT / "dictate.py",
         PROJECT / "LICENSE",
         PROJECT / "LICENSE-APACHE-2.0.txt",
+        PROJECT / "THIRD-PARTY-NOTICES.txt",
         PROJECT / "hallucinations.txt",
     ]
     missing = [str(p) for p in data if not p.exists()]
@@ -137,6 +139,7 @@ def build(clean):
     ]
     for p in data:
         cmd += ["--add-data", f"{p};."]
+    cmd += ["--add-data", f"{PROJECT / 'dictation/dictate_asr.dll'};dictation"]
     for module in sorted((PROJECT / "dictation").glob("*.py")):
         cmd += ["--add-data", f"{module};dictation"]
     for p in vcrt:
@@ -153,6 +156,7 @@ def build(clean):
     shutil.copyfile(ui / "fonts/Manrope-OFL.txt", DIST / "Manrope-OFL.txt")
     shutil.copyfile(PROJECT / "LICENSE", DIST / "LICENSE.txt")
     shutil.copyfile(PROJECT / "LICENSE-APACHE-2.0.txt", DIST / "LICENSE-APACHE-2.0.txt")
+    shutil.copyfile(PROJECT / "THIRD-PARTY-NOTICES.txt", DIST / "THIRD-PARTY-NOTICES.txt")
     for note in DOCS.glob("*.txt"):
         shutil.copyfile(note, DIST / note.name)
 

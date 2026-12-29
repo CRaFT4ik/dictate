@@ -15,11 +15,14 @@ def build_unix(target, binary=None):
     """Package scripts with Unix permissions even when building on Windows."""
     files = [
         "dictate.py", "dictate.sh", "server.py", "client.py", "wav_utils.py",
-        "hallucinations.txt", "LICENSE", "LICENSE-APACHE-2.0.txt", "requirements.txt", "README.md", "ui/fonts/Manrope-OFL.txt",
+        "hallucinations.txt", "LICENSE", "LICENSE-APACHE-2.0.txt", "THIRD-PARTY-NOTICES.txt", "requirements.txt", "README.md", "ui/fonts/Manrope-OFL.txt",
         "README.ru.md", "ARCHITECTURE.md",
     ]
     files.extend(f"dictation/{p.name}" for p in sorted((ROOT / "dictation").glob("*.py")))
+    if binary and target == "linux":
+        files.append("dictation/libdictate_asr.so")
     if binary is None:
+        files += ["native/build.py", "native/bridge.rs"]
         files += ["ui/rust-toolchain.toml", "ui/Cargo.toml", "ui/Cargo.lock", "platforms/windows/microphone.ico"]
         files.extend(f"ui/fonts/{p.name}" for p in sorted((ROOT / "ui/fonts").glob("*.woff2")))
         files.extend(f"ui/src/{p.name}" for p in sorted((ROOT / "ui/src").iterdir()) if p.is_file())
@@ -55,6 +58,7 @@ def main():
     else:
         binary = None
         if (target, sys.platform) in {("linux", "linux"), ("macos", "darwin")}:
+            subprocess.run([sys.executable, ROOT / "native/build.py", "desktop"], check=True)
             subprocess.run(["cargo", "build", "--locked", "--release"], cwd=ROOT / "ui", check=True)
             binary = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "ui/target")) / "release/dictate-ui"
         if target == "macos" and binary:

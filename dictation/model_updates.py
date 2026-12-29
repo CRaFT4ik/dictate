@@ -39,6 +39,9 @@ def _matches(path, size, digest):
 
 
 def check(backend, name):
+    if backend in ("tinyasr", "multilingual"):
+        # The catalog and decoder are versioned together with the application.
+        return None
     if os.getenv("HF_HUB_OFFLINE", "").upper() in ("1", "TRUE", "YES", "ON"):
         return None
     if backend == "sherpa":

@@ -283,7 +283,7 @@ def _gpu_for(backend, gpu):
     realtime on a CPU, so it only uses the GPU when asked: the CUDA build of torch
     costs ~4 GB of disk to shave 0.37s off an utterance. The sherpa backend is
     CPU-only here and needs no GPU to be fast."""
-    if backend == "sherpa" or gpu is False or not has_nvidia_gpu():
+    if backend in ("sherpa", "tinyasr") or gpu is False or not has_nvidia_gpu():
         return False
     return backend == "whisper" or bool(gpu)
 
@@ -313,14 +313,27 @@ def _ensure_torch_flavor(want_cuda):
     sys.exit(0)
 
 
-def load_model(backend, model_name, *, gpu=None, status=lambda phase: None):
+def load_model(backend, model_name, *, gpu=None, speech=None, status=lambda phase: None):
     """Installs the right deps for the chosen device and falls back to CPU."""
+    from .catalog import select_language
+    speech = select_language(backend, model_name, speech)
+    if backend == "tinyasr":
+        from .tinyasr import TinyASR
+        return Recognizer(backend, "cpu", TinyASR(model_name + "/" + speech, status), speech)
     device = "cuda" if _gpu_for(backend, gpu) else "cpu"
 
     if backend == "sherpa":
         ensure_deps(SHERPA_DEPS, "GigaAM ONNX")
         source = _ensure_sherpa_model(status)
         loader = _load_sherpa
+    elif backend == "multilingual":
+        from . import multilingual
+        _ensure_torch_flavor(device == "cuda")
+        ensure_deps([(imp, package) for imp, package in GIGAAM_DEPS if imp != "pyannote.audio"]
+                    + [("soundfile", "soundfile")], "GigaAM Multilingual")
+        _downgrade_transformers_v5()
+        source = multilingual.resolve(status)
+        loader = multilingual.load
     elif backend == "gigaam":
         _ensure_torch_flavor(device == "cuda")
         ensure_deps(GIGAAM_DEPS, "GigaAM")
@@ -347,7 +360,7 @@ def load_model(backend, model_name, *, gpu=None, status=lambda phase: None):
         print(t("gpu_fallback"))
         device = "cpu"
         model = loader(source, device)
-    return Recognizer(backend, device, model)
+    return Recognizer(backend, device, model, speech)
 
 
 @dataclass
@@ -355,8 +368,14 @@ class Recognizer:
     backend: str
     device: str
     model: object
+    speech: str | None = LANGUAGE
 
     def recognize(self, audio_flat, prev_text=""):
+        if self.backend == "multilingual":
+            from .multilingual import recognize
+            return recognize(self.model, audio_flat, self.speech)
+        if self.backend == "tinyasr":
+            return self.model.recognize(audio_flat)
         if self.backend == "sherpa":
             stream = self.model.create_stream()
             stream.accept_waveform(FS, audio_flat)
@@ -381,7 +400,7 @@ class Recognizer:
                     audio_flat = audio_flat * min(6.0, 0.707 / peak)
             segments, _ = self.model.transcribe(
                 audio_flat,
-                language=LANGUAGE,
+                language=None if self.speech == "auto" else self.speech,
                 beam_size=5,
                 vad_filter=True,
                 vad_parameters=dict(

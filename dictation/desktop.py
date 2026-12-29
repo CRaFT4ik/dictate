@@ -11,6 +11,7 @@ import numpy as np
 import sounddevice as sd
 
 from . import engine
+from .catalog import MODELS, BACKENDS, languages, select_language
 from .console import console_focused, show_tray_console
 from .filtering import HallucinationFilter
 from .i18n import UI_LANG, t
@@ -90,16 +91,13 @@ def is_combo_pressed(cfg):
     return all(inputs.pressed(key["key"], key["type"]) for key in cfg["keys"])
 
 
-MODELS = {
-    "1": ("sherpa",  "gigaam-v3-e2e",  "GigaAM v3 (ONNX)"),
-    "2": ("gigaam",  "e2e_rnnt",       "GigaAM v3 (PyTorch)"),
-    "3": ("whisper", "large-v3-turbo", "Whisper large-v3-turbo"),
-}
 DEFAULT_CHOICE = "1"
-BACKENDS = ("sherpa", "gigaam", "whisper")
 
 
 def model_label(backend, model_name):
+    if backend in ("tinyasr", "multilingual"):
+        return next((label for b, m, label in MODELS.values()
+                     if (b, m) == (backend, model_name)), model_name)
     if backend == "sherpa":
         return "GigaAM v3 (ONNX)"
     if backend == "gigaam":
@@ -119,6 +117,8 @@ def select_model_backend():
     # Without a GPU Whisper is barely faster than speaking. Say so.
     print(t("model_whisper_gpu") if engine.has_nvidia_gpu() else t("model_whisper_cpu"))
     print()
+    print("  [4] GigaAM Multilingual v2 · 21")
+    print("  [5] TinyASR · INT4")
     print(t("model_prompt"))
 
     while True:
@@ -129,6 +129,13 @@ def select_model_backend():
             print(t("model_chosen", label=label))
             return backend, model_name
 
+        if ev == "5":
+            packs = [item for item in MODELS.values() if item[0] == "tinyasr"]
+            for i, (_, name, label) in enumerate(packs, 1):
+                print(f"  [{i}] {label} · {', '.join(languages('tinyasr', name))}")
+            choice = input("TinyASR > ").strip()
+            if choice.isdecimal() and 1 <= int(choice) <= len(packs):
+                return packs[int(choice)-1][:2]
         if ev in MODELS:
             backend, model_name, label = MODELS[ev]
             print(t("model_chosen", label=label))
@@ -235,6 +242,16 @@ def load_or_setup_config():
     else:
         show_tray_console()
         backend, model_name = select_model_backend()
+        cfg.pop("speech_language", None)
+        if backend in ("tinyasr", "multilingual"):
+            codes = languages(backend, model_name)
+            default = select_language(backend, model_name, None)
+            print(" · ".join(codes))
+            while True:
+                requested = input(f"[{default}] > ").strip() or default
+                if requested in codes or requested == default:
+                    cfg["speech_language"] = requested
+                    break
 
     new_cfg = {**cfg, "keys": hotkey_cfg["keys"], "backend": backend, "model_name": model_name}
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -475,10 +492,11 @@ def main(*, remote=False):
         halluc_filter = None  # The server already filtered this transcription.
     else:
         halluc_filter = HallucinationFilter(HALLUC_FILE)
-        recognizer = engine.load_model(backend, name, gpu=True if "--gpu" in sys.argv else None)
+        speech = json.loads(CONFIG_FILE.read_text(encoding="utf-8")).get("speech_language")
+        recognizer = engine.load_model(backend, name, speech=speech, gpu=True if "--gpu" in sys.argv else None)
         recognize = recognizer.recognize
         if backend == "whisper":
-            print(t("lang_line", lang=LANGUAGE or t("lang_auto")))
+            print(t("lang_line", lang=recognizer.speech or t("lang_auto")))
         if backend == "gigaam" and recognizer.device == "cpu" and engine.has_nvidia_gpu():
             print(t("cpu_notice"))
 

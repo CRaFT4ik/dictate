@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 
-from . import app_updates, autostart, model_updates, network
+from . import app_updates, autostart, catalog, model_updates, network
 from .settings import CONFIG_FILE, DICTATE_HOME, FS, HALLUC_FILE
 
 LIMIT = 100
@@ -121,6 +121,7 @@ class Session:
         self.native_input = native_input
         self.shortcut_down = False
         self.d = desktop
+        self.catalog = catalog.describe(desktop.MODELS)
         self.commands = commands
         self.config = read(CONFIG_FILE, {})
         if not isinstance(self.config, dict):
@@ -195,6 +196,13 @@ class Session:
         self.updates = {}
         self.refresh_models = set()
 
+    @staticmethod
+    def read_resources():
+        try:
+            emit("modelResources", **catalog.resources())
+        except OSError:
+            pass  # The catalog stays usable while storage is unavailable.
+
     def read_autostart(self):
         try:
             emit("autostart", enabled=autostart.enabled())
@@ -213,6 +221,7 @@ class Session:
             playing=self.playing,
             buffering=self.buffering,
             models=self.d.MODELS,
+            catalog=self.catalog,
             appUpdate=self.app_updates.info(),
             message=self.message,
             started=self.started,
@@ -235,6 +244,7 @@ class Session:
                     self.config["model_name"],
                     gpu={"auto": None, "cpu": False, "gpu": True}[self.config["compute"]],
                     status=self.load_status,
+                    **({"speech": self.config["speech_language"]} if self.config.get("speech_language") else {}),
                 )
             if self.config["compute"] == "gpu" and self.model.device != "cuda":
                 self.message = "fallback"
@@ -260,12 +270,19 @@ class Session:
         compute = cmd.get("compute", "auto")
         if compute not in ("auto", "cpu", "gpu"):
             raise ValueError("Invalid compute device")
-        if backend == "sherpa":
+        if backend in ("sherpa", "tinyasr"):
             compute = "cpu"
-        changed = (backend, name, compute) != (
+        speech = cmd.get("speech")
+        if speech is not None:
+            speech = catalog.select_language(backend, name, speech)
+        languages = cmd.get("speech_languages", [])
+        if not isinstance(languages, list) or not all(isinstance(s, str) and s in catalog.NAMES for s in languages):
+            raise ValueError("Invalid speech preferences")
+        changed = (backend, name, compute, speech) != (
             self.config.get("backend"),
             self.config.get("model_name"),
             self.config["compute"],
+            self.config.get("speech_language"),
         )
         self.end_test(discard=True)
         self.close_input()
@@ -279,6 +296,8 @@ class Session:
             keys=keys,
             backend=backend,
             model_name=name,
+            speech_language=speech,
+            speech_languages=list(dict.fromkeys(languages)),
             keep=bool(cmd["keep"]),
             locale=cmd["locale"],
         )
@@ -700,6 +719,7 @@ class Session:
                 self.snapshot()
             if self.paused:
                 self.read_autostart()
+                threading.Thread(target=self.read_resources, daemon=True).start()
                 self.close_input()
                 if self.playing is not None:
                     self.stop_audio()
