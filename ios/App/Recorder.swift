@@ -56,7 +56,7 @@ final class Recorder {
         }
         publish("recording")
         if timer == nil {
-            let polling = Timer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
+            let polling = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
             timer = polling
             RunLoop.main.add(polling, forMode: .common)
         }
