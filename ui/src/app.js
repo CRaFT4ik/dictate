@@ -2,16 +2,13 @@
 const $ = (id) => document.getElementById(id);
 const send = (action, fields = {}) => window.ipc.postMessage(JSON.stringify({ action, ...fields }));
 const labels = {
-  speechLanguages: ["Языки диктовки", "Dictation languages", "Әйтеп яздыру телләре"],
-  speechEdit: ["Изменить", "Edit", "Үзгәртү"],
+  speechEdit: ["Ещё языки", "More languages", "Башка телләр"],
   speechMain: ["Основной", "Primary", "Төп"],
-  speechHint: ["Первый язык — основной. Выберите другой, чтобы сделать его основным.", "The first language is primary. Select another to make it primary.", "Беренче тел — төп тел. Башкасын төп тел итү өчен аңа басыгыз."],
+  speechFiltered: ["По языкам", "Matching models", "Телләр буенча"],
   speechSearch: ["Найти язык", "Find a language", "Тел эзләү"],
-  speechCode: ["Язык распознавания", "Recognition language", "Тану теле"],
   speechNone: ["Ничего не найдено", "No matches", "Берни дә табылмады"],
   speechAll: ["Все модели", "All models", "Барлык модельләр"],
   speechSupported: ["Языки пакета", "Pack languages", "Пакет телләре"],
-  tinyasr: ["TinyASR · INT4. Для автоопределения выберите несколько языков.", "TinyASR · INT4. Choose several languages for auto-detection.", "TinyASR · INT4. Автоматик тану өчен берничә тел сайлагыз."],
   autoPause: ["При смене языка сделайте паузу.", "Pause when switching languages.", "Телне алыштырганда туктап торыгыз."],
   multilingual: ["GigaAM · 21 язык. Нужен PyTorch. Можно определять язык автоматически.", "GigaAM · 21 languages. Requires PyTorch. Supports automatic language detection.", "GigaAM · 21 тел. PyTorch кирәк. Телне автомат рәвештә таный ала."],
   modelStorage: ["Загрузка / на диске", "Download / disk", "Йөкләү / дискта"],
@@ -475,42 +472,91 @@ function render() {
   }
   animate();
 }
-let speechChoices = [], allPacks = false, deviceSpace = {};
+let speechChoices = [], allPacks = false, deviceSpace = {}, selectedModel, pickingPrimary = false;
+
 function initSpeech(config) {
   const cat = state.catalog;
   const previous = Object.keys(state.models).find((key) => {
     const [backend, name] = state.models[key];
     return backend === config.backend && name === config.model_name;
   });
-  const primary = [config.speech_language, config.backend ? cat.default : config.locale, cat.default, "en"]
-    .find((code) => cat.names[code]);
-  speechChoices = (config.speech_languages || []).filter((code) => cat.names[code]);
+  const system = (navigator.languages || [navigator.language]).map(tag => {
+    const base = tag.split("-")[0].toLowerCase();
+    return [tag, base, Object.keys(cat.names).find(code => code.startsWith(base + "-"))]
+      .find(code => cat.names[code]);
+  });
+  const primary = [config.speech_language, ...system, config.locale, cat.default, "en"]
+    .find(code => cat.names[code]);
+  speechChoices = (config.speech_languages || []).filter(code => cat.names[code]);
   if (!speechChoices.length) speechChoices = [primary];
-  allPacks = !!previous && !cat.models[previous].codes.some((c) => speechChoices.includes(c));
-  $("speechSearch").value = "";
+  // Migrate a previously fixed decoder that differed from the old search filter.
+  if (previous && !cat.models[previous].codes.some(c => speechChoices.includes(c))) {
+    speechChoices = [cat.models[previous].codes.includes(primary) ? primary : cat.models[previous].codes[0]];
+  }
+  allPacks = false;
   $("speechPicker").hidden = true;
-  $("speechEdit").setAttribute("aria-expanded", "false");
   $("modelDetails").open = false;
   renderSpeechChips();
-  renderModels(previous, config.speech_language || (config.backend === "whisper" ? cat.default : undefined));
+  renderModels(previous);
 }
-function renderModels(previous, language) {
-  const cat = state.catalog, select = $("models");
-  select.replaceChildren();
-  const rank = (key) => {
-    const codes = cat.models[key].codes;
-    const pos = speechChoices.findIndex((code) => codes.includes(code));
-    return pos < 0 ? Infinity : pos;
+
+function modelInfo(id) {
+  const cat = state.catalog, model = cat.models[id], plan = tinyPlan(id);
+  const packs = plan ? plan.packs : [id];
+  const codes = [...new Set(packs.flatMap(key => cat.models[key].codes))];
+  const matched = speechChoices.filter(code => codes.includes(code));
+  const size = model.size + (plan ? cat.detector[0] : 0);
+  const disk = model.disk + (plan ? cat.detector[1] : 0);
+  return {
+    ...model, codes, matched, plan, packs,
+    size: packs.slice(1).reduce((sum, key) => sum + cat.models[key].size - cat.vad[0], size),
+    disk: packs.slice(1).reduce((sum, key) => sum + cat.models[key].disk - cat.vad[1], disk),
+    speech: matched.length > 1 && (model.auto || plan) ? "auto" : matched[0] || codes[0],
   };
-  const keys = Object.keys(state.models).filter((key) => allPacks || Number.isFinite(rank(key)));
-  keys.sort((a, b) => rank(a) - rank(b));
-  const selected = keys.includes(previous) ? previous : keys[0];
-  for (const key of keys) {
-    const item = cat.models[key];
-    const label = state.models[key][2] + (state.models[key][0] === "tinyasr" ? " · " + sizeLabel(item.size) : "");
-    select.add(new Option(label, key, false, selected === key));
+}
+
+function renderModels(previous) {
+  const list = $("models"), cat = state.catalog;
+  const rows = Object.keys(state.models).map(id => ({ id, ...modelInfo(id) }))
+    .filter(row => allPacks || row.matched.length)
+    .sort((a, b) => b.matched.length - a.matched.length ||
+      Number(b.matched.includes(speechChoices[0])) - Number(a.matched.includes(speechChoices[0])) ||
+      a.size - b.size);
+  selectedModel = rows.find(row => row.id === previous)?.id || rows[0].id;
+  list.replaceChildren();
+  for (const { id, codes, size, matched } of rows) {
+    const [backend, , name] = state.models[id];
+    const row = element(list, "label");
+    const radio = element(row, "input");
+    radio.type = "radio";
+    radio.name = "speechModel";
+    radio.value = id;
+    radio.checked = selectedModel === id;
+    const body = element(row, "span");
+    element(body, "strong", backend === "tinyasr" ? "TinyASR" : name);
+    const ordered = [...new Set([...matched, ...["en", "ru", "tt", "es", "de"].filter(c => codes.includes(c)), ...codes])];
+    const names = ordered.map(c => cat.names[c]);
+    const caption = names.slice(0, 4).join(" · ") + (names.length > 4 ? "  +" + (names.length - 4) : "");
+    element(body, "small", caption).title = names.join(", ");
+    element(row, "span", sizeLabel(size), "modelSize");
+    radio.onchange = () => {
+      selectedModel = id;
+      if (!matched.length) {
+        speechChoices = [codes[0]];
+        renderSpeechChips();
+        renderSpeechResults();
+        renderModels(id);
+      }
+      $("compute").value = "auto";
+      syncForm();
+      checkSelectedModel();
+    };
   }
-  renderSpeechCodes(language);
+  if ($("prefs").open) revealSelectedModel();
+}
+function revealSelectedModel() {
+  const list = $("models");
+  list.scrollTop = list.querySelector(":checked").parentElement.offsetTop;
 }
 // Match catalog.tiny_plan so the user sees the complete download before saving.
 function tinyPlan(id) {
@@ -529,89 +575,97 @@ function tinyPlan(id) {
   }
   return codes.length > 1 ? { codes, packs: [...packs] } : null;
 }
-function renderSpeechCodes(language) {
-  const cat = state.catalog, model = cat.models[$("models").value], select = $("speechCode");
-  select.replaceChildren();
-  const plan = tinyPlan($("models").value);
-  const supported = model.auto || plan ? ["auto", ...model.codes] : model.codes;
-  const preferred = speechChoices.find((code) => supported.includes(code));
-  const selected = supported.includes(language) ? language : plan ? "auto" : preferred || supported[0];
-  for (const code of supported) {
-    select.add(new Option(code === "auto" ? t("automatic") : cat.names[code], code, false, selected === code));
-  }
-  select.disabled = supported.length === 1;
-}
-function changeSpeech(primaryChanged = false) {
+function changeSpeech() {
+  allPacks = false;
+  $("speechPicker").hidden = true;
   renderSpeechChips();
-  renderSpeechResults();
-  const previous = $("models").value;
-  const keep = !primaryChanged || state.catalog.models[previous].codes.includes(speechChoices[0]);
-  renderModels(keep ? previous : null, tinyPlan(previous) ? "auto" : primaryChanged ? speechChoices[0] : $("speechCode").value);
+  const current = modelInfo(selectedModel);
+  renderModels(current.matched.length === speechChoices.length ? selectedModel : null);
   syncForm();
   checkSelectedModel();
 }
-function renderSpeechChips() {
-  const container = $("speechChips");
-  container.replaceChildren();
-  speechChoices.forEach((code, index) => {
-    const chip = element(container, "button", (index ? "" : t("speechMain") + " · ") + state.catalog.names[code]);
-    chip.type = "button";
-    chip.setAttribute("aria-pressed", String(!index));
-    chip.onclick = () => {
-      if (!index) return;
-      speechChoices = [code, ...speechChoices.filter((other) => other !== code)];
-      changeSpeech(true);
-    };
-  });
-  const all = element(container, "button", t("speechAll"));
-  all.type = "button";
-  all.setAttribute("aria-pressed", String(allPacks));
-  all.onclick = () => {
-    allPacks = !allPacks;
-    renderSpeechChips();
-    renderModels($("models").value, $("speechCode").value);
-    syncForm();
-    checkSelectedModel();
-  };
-  $("speechSearch").placeholder = t("speechSearch");
-  $("speechSearch").setAttribute("aria-label", t("speechSearch"));
-}
-function renderSpeechResults() {
-  if ($("speechPicker").hidden) return;
-  const cat = state.catalog, results = $("speechResults");
-  const query = $("speechSearch").value.trim().toLowerCase();
-  const fragment = document.createDocumentFragment();
-  for (const [code, name] of Object.entries(cat.names)) {
-    if (!(code + " " + name + " " + cat.search[code]).toLowerCase().includes(query)) continue;
-    const row = element(fragment, "label");
-    const box = element(row, "input");
-    box.type = "checkbox";
-    box.checked = speechChoices.includes(code);
-    box.disabled = code === speechChoices[0];
-    element(row, "span", name);
-    element(row, "small", code);
-    box.onchange = () => {
-      speechChoices = box.checked ? [...speechChoices, code] : speechChoices.filter((v) => v !== code);
-      changeSpeech();
-      $("speechSearch").focus();
-    };
-  }
-  if (!fragment.childNodes.length) element(fragment, "small", t("speechNone"));
-  results.replaceChildren(fragment);
-}
-$("speechEdit").onclick = () => {
+
+function openLanguages(primary) {
   const picker = $("speechPicker");
-  picker.hidden = !picker.hidden;
-  $("speechEdit").setAttribute("aria-expanded", String(!picker.hidden));
+  picker.hidden = !picker.hidden && primary === pickingPrimary;
+  pickingPrimary = primary;
+  renderSpeechChips();
   if (!picker.hidden) {
     $("speechSearch").value = "";
     renderSpeechResults();
     $("speechSearch").focus();
   }
+}
+
+function renderSpeechChips() {
+  const container = $("speechChips");
+  container.replaceChildren();
+  speechChoices.forEach((code, index) => {
+    const name = state.catalog.names[code];
+    const chip = element(container, "button", index ? name + "  ×" : name + "  ▾");
+    chip.type = "button";
+    if (!index) {
+      chip.title = t("speechMain");
+      chip.setAttribute("aria-expanded", String(!$("speechPicker").hidden && pickingPrimary));
+      chip.onclick = () => openLanguages(true);
+    } else chip.onclick = () => {
+      speechChoices = speechChoices.filter(c => c !== code);
+      changeSpeech();
+    };
+  });
+  const add = element(container, "button", "+ " + t("speechEdit"));
+  add.type = "button";
+  add.setAttribute("aria-expanded", String(!$("speechPicker").hidden && !pickingPrimary));
+  add.onclick = () => openLanguages(false);
+  $("speechAll").textContent = t(allPacks ? "speechFiltered" : "speechAll");
+  $("speechSearch").placeholder = t("speechSearch");
+  $("speechSearch").setAttribute("aria-label", t("speechSearch"));
+}
+$("speechAll").onclick = () => {
+  allPacks = !allPacks;
+  $("speechPicker").hidden = true;
+  renderSpeechChips();
+  renderModels(selectedModel);
 };
+
+function renderSpeechResults() {
+  if ($("speechPicker").hidden) return;
+  const cat = state.catalog, results = $("speechResults");
+  const query = $("speechSearch").value.trim().toLowerCase();
+  const fragment = document.createDocumentFragment();
+  const rank = ([code, name]) => {
+    const words = [code, name, ...(cat.search[code] || "").split(" ")].map(v => v.toLowerCase());
+    return words.includes(query) ? 0 : words.some(v => v.startsWith(query)) ? 1 : 2;
+  };
+  const options = Object.entries(cat.names);
+  if (query) options.sort((a, b) => rank(a) - rank(b));
+  for (const [code, name] of options) {
+    if (!pickingPrimary && speechChoices.includes(code)) continue;
+    if (!(code + " " + name + " " + cat.search[code]).toLowerCase().includes(query)) continue;
+    const row = element(fragment, "button");
+    row.type = "button";
+    element(row, "span", name);
+    element(row, "small", code);
+    row.onclick = () => {
+      if (pickingPrimary) {
+        const rest = speechChoices.includes(code) ? speechChoices : speechChoices.slice(1);
+        speechChoices = [code, ...rest.filter(c => c !== code)];
+      } else speechChoices.push(code);
+      changeSpeech();
+    };
+  }
+  if (!fragment.childNodes.length) element(fragment, "small", t("speechNone"));
+  results.replaceChildren(fragment);
+}
 $("speechSearch").oninput = renderSpeechResults;
-$("speechSearch").onkeydown = (ev) => {
-  if (ev.key === "Enter") ev.preventDefault();
+$("speechSearch").onkeydown = ev => {
+  if (ev.key === "Enter") {
+    ev.preventDefault();
+    $("speechResults").querySelector("button")?.click();
+  } else if (ev.key === "Escape") {
+    ev.preventDefault();
+    openLanguages(pickingPrimary);
+  }
 };
 function sizeLabel(bytes) {
   const gb = bytes >= 1e9;
@@ -619,25 +673,13 @@ function sizeLabel(bytes) {
     (gb ? " GB" : " MB");
 }
 function showSpeechInfo() {
-  const cat = state.catalog, id = $("models").value, info = cat.models[id];
+  const cat = state.catalog, id = selectedModel, info = modelInfo(id);
   const backend = state.models[id][0];
   const summary = $("modelSummary");
-  const plan = $("speechCode").value === "auto" && tinyPlan(id);
-  let { size, disk } = info;
-  let cached = deviceSpace.cached?.includes(id);
-  $("modelNote").textContent = t(backend);
-  if (plan) {
-    size += cat.detector[0];
-    disk += cat.detector[1];
-    for (const key of plan.packs.slice(1)) {
-      size += cat.models[key].size - cat.vad[0];
-      disk += cat.models[key].disk - cat.vad[1];
-    }
-    cached = deviceSpace.detector && plan.packs.every(key => deviceSpace.cached?.includes(key));
-    const names = plan.codes.map(code => cat.names[code]).join(", ");
-    const packs = plan.packs.map(key => state.models[key][1].toUpperCase()).join(" + ");
-    $("modelNote").textContent = names + ". " + t("autoPause") + " " + packs + " · " + sizeLabel(size);
-  }
+  const { size, disk, plan, packs } = info;
+  const cached = (!plan || deviceSpace.detector) && packs.every(key => deviceSpace.cached?.includes(key));
+  $("modelNote").textContent = plan ? t("autoPause") : "";
+  $("modelNote").hidden = !plan;
   const low = deviceSpace.free && deviceSpace.free < disk && !cached;
   const budget = info.reserve && deviceSpace.ram && deviceSpace.ram / info.reserve;
   const heavy = budget && budget < 1.5;
@@ -649,19 +691,11 @@ function showSpeechInfo() {
   element(specs, "div", t("modelStorage") + " · " + sizeLabel(size) + " / " + sizeLabel(disk));
   if (info.reserve) element(specs, "div", t("modelMemory") + " · ≈ " + sizeLabel(info.reserve));
   element(specs, "div", t("speechSupported") + " · " + info.codes.length);
-  const supported = $("modelLanguages");
-  supported.replaceChildren();
-  for (const code of info.codes) {
-    const chip = element(supported, "button", cat.names[code]);
-    chip.type = "button";
-    chip.setAttribute("aria-pressed", String(code === $("speechCode").value));
-    chip.onclick = () => {
-      $("speechCode").value = code;
-      showSpeechInfo();
-    };
-  }
+  $("modelLanguages").textContent = info.codes.map(code => cat.names[code]).join(" · ");
+  if (plan) element(specs, "div", packs.map(key => state.models[key][1].toUpperCase()).join(" + "));
+  if (backend !== "tinyasr") element(specs, "div", t(backend));
+  $("computeOptions").hidden = $("compute").disabled;
 }
-$("speechCode").onchange = showSpeechInfo;
 
 function settings() {
   if (!state.models || $("prefs").open) return;
@@ -685,6 +719,7 @@ function settings() {
   syncForm();
   send("pause", { value: true });
   $("prefs").showModal();
+  revealSelectedModel();
   checkSelectedModel();
 }
 let updateState = "";
@@ -702,11 +737,11 @@ function showUpdate(status) {
 }
 function checkSelectedModel() {
   showUpdate("");
-  send("checkModel", { model: $("models").value });
+  send("checkModel", { model: selectedModel });
 }
 $("updateModel").onclick = () => {
   showUpdate("updating");
-  send("updateModel", { model: $("models").value });
+  send("updateModel", { model: selectedModel });
 };
 function showAccessNotice() {
   const notice = $("shortcutNotice");
@@ -717,7 +752,7 @@ function showAccessNotice() {
   }
 }
 function syncForm() {
-  $("compute").disabled = isMac || ["sherpa", "tinyasr"].includes(state.models[$("models").value][0]);
+  $("compute").disabled = isMac || ["sherpa", "tinyasr"].includes(state.models[selectedModel][0]);
   if ($("compute").disabled) $("compute").value = "cpu";
   showSpeechInfo();
   showAccessNotice();
@@ -801,16 +836,10 @@ $("language").onchange = () => {
   locale($("language").value);
   renderSpeechChips();
   renderSpeechResults();
-  renderSpeechCodes($("speechCode").value);
+  renderModels(selectedModel);
   showUpdate(updateState);
   $("microphone").options[0].text = t("system");
   syncForm();
-};
-$("models").onchange = () => {
-  renderSpeechCodes();
-  $("compute").value = "auto";
-  syncForm();
-  checkSelectedModel();
 };
 $("keep").onchange = syncForm;
 let initialAutostart;
@@ -915,8 +944,8 @@ $("form").onsubmit = (e) => {
       ? $("autostart").checked : undefined,
     microphone: $("microphone").value,
     compute: $("compute").value,
-    model: $("models").value,
-    speech: $("speechCode").value,
+    model: selectedModel,
+    speech: modelInfo(selectedModel).speech,
     speech_languages: speechChoices,
     keys: draft,
     keep: $("keep").checked,
@@ -1087,7 +1116,7 @@ window.receive = (data) => {
     send("settingsShown");
     $("settings").click();
   } else if (data.event === "modelUpdate") {
-    if ($("prefs").open && data.model === $("models").value) showUpdate(data.status);
+    if ($("prefs").open && data.model === selectedModel) showUpdate(data.status);
   } else if (data.event === "devices") populateDevices(data.items);
   else if (data.event === "meter") meter(data.peak);
   else if (data.event === "tested") resetProbe(data);

@@ -763,11 +763,6 @@ input[type="checkbox"] {
   }
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px;
-  gap: 12px;
-}
 #modelUpdate {
   margin-top: 10px;
   padding: 8px 10px;
@@ -886,9 +881,9 @@ input[type="checkbox"] {
   border-radius: 16px;
 }
 #speechPrefs strong { font-size: 14px }
-#speechEdit, #modelSummary { color: var(--green); font-size: 13px; font-weight: 600 }
-#speechChips, #modelLanguages { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 }
-#speechChips button, #modelLanguages button {
+#speechAll, #modelSummary { color: var(--green); font-size: 13px; font-weight: 600 }
+#speechChips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 }
+#speechChips button {
   padding: 7px 11px;
   background: white;
   border: 1px solid var(--line);
@@ -896,15 +891,25 @@ input[type="checkbox"] {
   font-size: 13px;
   transition: background .2s, color .2s, transform .2s;
 }
-#speechChips button:hover, #modelLanguages button:hover { border-color: var(--green) }
-#speechChips button[aria-pressed=true], #modelLanguages button[aria-pressed=true] {
-  background: var(--green);
-  color: white;
-}
-#speechResults, #modelLanguages { overflow-y: auto; max-height: 178px; overscroll-behavior: contain }
-#speechResults label { display: flex; align-items: center; gap: 9px; margin: 0; min-height: 36px; cursor: pointer }
-#speechResults label span { flex: 1 }
-#speechResults input { accent-color: var(--green) }
+#speechChips button:hover { border-color: var(--green) }
+#speechChips button:first-child, #speechChips button[aria-expanded=true] { background: var(--green); color: white }
+#speechResults, #modelLanguages, #models { overflow-y: auto; overscroll-behavior: contain }
+#speechResults { max-height: 145px; margin: 5px 0; padding: 0 3px }
+#speechResults button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px; border-radius: 8px; font-size: 14px }
+#speechResults button:hover, #speechResults button:focus-visible { background: white }
+#speechResults span { flex: 1; text-align: left }
+#speechResults small { margin: 0 }
+#models { position: relative; max-height: 213px; border: 1px solid var(--line); background: white; border-radius: 12px }
+#models label { display: flex; align-items: center; gap: 10px; padding: 11px 12px; margin: 0; min-height: 62px; cursor: pointer; transition: background .18s }
+#models label + label { border-top: 1px solid #e6eee9 }
+#models label:hover { background: #f6faf8 }
+#models label:has(:checked) { background: #def5eb; color: #075d4a }
+#models input { margin: 0; flex: none; accent-color: var(--green) }
+#models label > span:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere }
+#models small, #modelLanguages { font-size: 12px; line-height: 1.45; font-weight: 400; margin-top: 3px }
+#models strong { font-weight: 600 }
+#models .modelSize { color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap }
+#modelLanguages { max-height: 112px; margin-top: 6px }
 #speechSearch { width: 100%; background: white; padding: 10px; border: 1px solid var(--line); border-radius: 10px }
 #modelDetails { margin: 8px 0; font-size: 13px; color: var(--muted) }
 #modelSummary { cursor: pointer; padding: 5px 0 }

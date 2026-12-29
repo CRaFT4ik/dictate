@@ -69,26 +69,23 @@
   <label class="row check"><input id="preRoll" type="checkbox"><span data-i="preRoll"></span></label>
   <small data-i="preRollHint"></small>
   <section id="speechPrefs">
-   <div class="row"><strong data-i="speechLanguages"></strong><div class="spacer"></div>
-    <button id="speechEdit" type="button" aria-expanded="false" aria-controls="speechPicker" data-i="speechEdit"></button></div>
+   <div class="row"><strong id="modelTitle" data-i="model"></strong><div class="spacer"></div>
+    <button id="speechAll" type="button" data-i="speechAll"></button></div>
    <div id="speechChips"></div>
    <div id="speechPicker" hidden>
     <input type="search" id="speechSearch" autocomplete="off">
     <div id="speechResults"></div>
    </div>
-   <small data-i="speechHint"></small>
+   <div id="models" role="radiogroup" aria-labelledby="modelTitle"></div>
   </section>
-  <div class="pair"><div><label for="models" data-i="model"></label>
-  <select id="models"></select></div>
-  <div><label for="compute" data-i="compute"></label>
-  <select id="compute"><option value="auto" data-i="automatic"></option><option value="cpu">CPU</option><option value="gpu">GPU · NVIDIA</option></select></div></div>
-  <label for="speechCode" data-i="speechCode"></label>
-  <select id="speechCode"></select>
   <small id="modelNote"></small>
   <details id="modelDetails">
    <summary id="modelSummary"></summary>
    <div id="modelSpecs"></div>
    <div id="modelLanguages"></div>
+   <div id="computeOptions"><label for="compute" data-i="compute"></label>
+    <select id="compute"><option value="auto" data-i="automatic"></option><option value="cpu">CPU</option><option value="gpu">GPU · NVIDIA</option></select>
+   </div>
   </details>
   <div id="modelUpdate" class="row" hidden>
    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
