@@ -334,7 +334,14 @@ def overlay():
     inject()
     sh(f"input tap {x} {y}")
     # Keep UiAutomation disconnected until offline decoding and paste finish.
-    wait(lambda: len(mic_pixels("after-stop")) > 200, "external decoding", 40)
+    # The progress ring has the same tint as the idle disc. Reconnecting
+    # UiAutomation at the ring would disconnect the IME before paste.
+    def idle_after_stop():
+        frame = capture("after-stop")
+        restored = sum(frame.getpixel(point) == (129, 241, 197) for point in moved_mint)
+        return restored >= .85 * len(moved_mint)
+
+    wait(idle_after_stop, "external decoding", 40)
     time.sleep(.7)
     assert not overlay_notification(), "microphone notification after stop"
     d.start_uiautomator()
