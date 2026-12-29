@@ -42,6 +42,8 @@ jobs:
       - run: python build.py ${{ matrix.target }}
         env:
           DICTATE_BUILD: ${{ github.run_number }}
+      - name: Load the native TinyASR bridge
+        run: python -c "from dictation.tinyasr import _library; _library()"
       - name: Verify update and rollback with the packaged client
         run: python .github/checks/desktop_update.py "${{ matrix.file }}"
       - if: runner.os == 'Linux'
@@ -50,6 +52,7 @@ jobs:
           tar -xzf "dist/Dictate-${{ matrix.target }}.tar.gz" -C "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/Dictate"
           test -x ./dictate-ui
+          test -s dictation/libdictate_asr.so
           "./${{ matrix.launcher }}" --help
           .venv/bin/python -c 'from dictation import engine, filtering'
 
@@ -58,6 +61,7 @@ jobs:
         run: |
           ditto -x -k dist/Dictate-macos.zip "$RUNNER_TEMP"
           app="$RUNNER_TEMP/Dictate.app"
+          test -s "$app/Contents/Resources/dictation/libdictate_asr.dylib"
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --strict "$app"
           export DICTATE_HOME="$RUNNER_TEMP/Application Support/Dictate"
@@ -91,6 +95,11 @@ jobs:
         run: |
           ./gradlew :mobile:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
             -PsplitApks=true -PdictateVersionCode="$((1000 + GITHUB_RUN_NUMBER))" --no-daemon
+          apk=app/build/outputs/apk/release/app-universal-release-unsigned.apk
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -tq "$apk" "lib/$abi/libdictate_asr.so"
+          done
+          unzip -p "$apk" assets/THIRD-PARTY-NOTICES.txt | cmp - ../THIRD-PARTY-NOTICES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: android-r8-mapping
