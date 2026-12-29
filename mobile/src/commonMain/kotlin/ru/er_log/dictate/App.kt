@@ -29,15 +29,21 @@ internal fun MobileApp(c: MobileClient) = DictateTheme {
             c.notice = ""
         }
     }
-    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { insets ->
-        Box(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets), contentAlignment = Alignment.TopCenter) {
+    // The dashboard and settings already handle their own system insets.
+    Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Box(Modifier.widthIn(max = 620.dp).fillMaxSize()) {
                 DictateNavigation(start, models, { models = false }, { c.platform.save("setup", "done") },
-                    setup = { open, done -> Setup(c, open, done) },
+                    setup = { open, done ->
+                        Box(Modifier.safeDrawingPadding()) { Setup(c, open, done) }
+                    },
                     home = { settings -> Home(c, settings) { models = true } },
-                    models = { setup, back -> Models(c, setup, back) },
+                    models = { setup, back ->
+                        Box(Modifier.safeDrawingPadding()) { Models(c, setup, back) }
+                    },
                     settings = { open, back -> Settings(c, open, back) })
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         }
     }
 }
