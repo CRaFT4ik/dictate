@@ -66,12 +66,16 @@ for ((n=0;n<60;n++)); do
   sleep 1
 done
 if [[ -f "$docs/result.txt" ]]; then cat "$docs/result.txt"; exit 1; fi
-xcrun simctl launch "$udid" "$editor" -expectedSession "$(cat "$docs/session.txt")"
+SIMCTL_CHILD_EXPECTED_SESSION="$(cat "$docs/session.txt")" xcrun simctl launch "$udid" "$editor"
 for ((n=0;n<55;n++)); do
   [[ -s "$reply" || -s "$docs/result.txt" ]] && break
   sleep 1
 done
-if [[ -f "$docs/result.txt" ]]; then cat "$docs/result.txt"; exit 1; fi
+if [[ ! -s "$reply" ]] || ! grep -q '^Note: ' "$reply"; then
+  cat "$docs/result.txt" "$reply" 2>/dev/null || true
+  xcrun simctl io "$udid" screenshot build/check-failure.png
+  exit 1
+fi
 cat "$reply"
 grep -iq "^Note: .*похвал.* ·$" "$reply"
 xcrun simctl terminate "$udid" "$editor"

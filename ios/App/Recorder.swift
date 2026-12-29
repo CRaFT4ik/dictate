@@ -139,7 +139,7 @@ final class Recorder {
 
     private func tick() {
         if let result {
-            if Session.store?.string(forKey: "received") == result.request || Date().timeIntervalSince(result.time) > 10 {
+            if Session.received(result) || Date().timeIntervalSince(result.time) > 10 {
                 self.result = nil
                 finishBackgroundTask()
                 Session.clear()

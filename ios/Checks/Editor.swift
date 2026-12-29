@@ -6,13 +6,15 @@ import UIKit
 @main
 final class Editor: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
-    private let editor = UITextView()
+    private lazy var editor = UITextView()
     private let document = UUID()
     private var insertion = Insertion()
     private var sent = false
     private var inserted: String?
     private var acknowledgedBy = Date.distantFuture
-    private let deadline = Date().addingTimeInterval(45)
+    private let expectedSession = ProcessInfo.processInfo.environment["EXPECTED_SESSION"]
+    private var deadline = Date().addingTimeInterval(16)
+    private var observed = "none"
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let controller = UIViewController()
@@ -42,8 +44,11 @@ final class Editor: UIResponder, UIApplicationDelegate {
     }
 
     private func poll() -> String? {
-        guard Date() < deadline else { return "ERROR: timed out, sent=\(sent), inserted=\(inserted != nil)" }
+        guard Date() < deadline else { return "ERROR: timed out, sent=\(sent), inserted=\(inserted != nil), state=\(observed)" }
+        guard Session.store != nil else { return "ERROR: App Group unavailable" }
+        guard let expectedSession, !expectedSession.isEmpty else { return "ERROR: missing expected session" }
         let state = Session.current()
+        if let state { observed = state.state }
         if let inserted {
             // The producer must consume our acknowledgement and clear its
             // protected reply before the ten-second expiry.
@@ -51,11 +56,12 @@ final class Editor: UIResponder, UIApplicationDelegate {
             guard state == nil else { return nil }
             return inserted
         }
-        guard let state, state.session == UserDefaults.standard.string(forKey: "expectedSession") else { return nil }
+        guard let state, state.session == expectedSession else { return nil }
         if !sent && state.state == "recording" {
             guard editor.isFirstResponder, target.selection == "replace me" else { return "ERROR: focus or selection lost" }
             insertion.stop(session: state.session, target: target)
             sent = true
+            deadline = Date().addingTimeInterval(30)
         }
         guard sent, state.state == "result" else { return nil }
         guard let phrase = insertion.consume(state, target: target), phrase.hasSuffix(" "),
