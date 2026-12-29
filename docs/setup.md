@@ -75,11 +75,11 @@ A pause of about 0.8 seconds ends a sentence. Recording continues, and new speec
 
 The idle floating button has no ongoing notification. While recording, Dictate provides a **Stop** action in the microphone notification. Model downloads have a separate progress notification.
 
-In **Settings → Speech models**, choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.
+In **Settings → Speech models**, set your primary and additional languages. For Tatar and Bashkir, download the shared TinyASR pack once. Select a language on the card and activate it to switch. You can also choose GigaAM v3 with punctuation for Russian (170 MB) or FastConformer for English (106 MB). If upgrading from Vosk, download a new model once. The first installed model becomes active. Downloads run in the background with progress in the app and, if allowed, in a notification. You can then dictate offline.
 
 The studio previews English as you speak. For Russian, it refines the preview about every two seconds and finalizes each phrase at a pause. External editors receive the final text once when recording stops.
 
-With JDK 17 and Android SDK 35 installed, run `cd android` and `./gradlew :app:assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
+With JDK 17, Android SDK 36, NDK r28+, Python 3, Git and stable Rust via rustup installed, run `cd android` and `./gradlew :app:assembleDebug`. The APK is in `app/build/outputs/apk/debug/`.
 
 For an optimized release with R8 and resource shrinking, run `./gradlew :app:assembleRelease -PsplitApks=true` in `android/`. The `app/build/outputs/apk/release/` directory will contain a universal APK and one per CPU architecture. Sign the desired APK before installing it.
 
@@ -92,9 +92,9 @@ For the desktop HTTP server and build paths see [Architecture](../ARCHITECTURE.m
 | Language | Russian | Russian | Multilingual |
 | Device | CPU | CPU or CUDA | CPU or CUDA |
 
-Start with ONNX for Russian. For other languages use Whisper and set `DICTATE_LANG`, e.g. `en`.
+For a small download, try TinyASR on CPU. One pack can include several languages. Choose one per recording. GigaAM Multilingual v2 supports 21 languages and automatic detection on CPU or CUDA. Its weights take about 1.58 GB. Both engines use model revisions pinned by the app.
 
-Opening Settings or changing the selection checks the installed model for updates in the background. Results are cached for 15 minutes. When an update is available, choose Update and then Save. The previous revision stays on disk. Set `HF_HUB_OFFLINE=1` to skip update checks.
+For GigaAM v3 and Whisper, opening Settings or changing the selection checks the installed model for updates in the background. Results are cached for 15 minutes. When an update is available, choose Update and then Save. The previous revision stays on disk. Set `HF_HUB_OFFLINE=1` to skip update checks.
 
 ---
 
