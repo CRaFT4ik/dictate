@@ -31,8 +31,8 @@ jobs:
       - name: Build this checkout with R8 and an emulator-only key
         if: inputs.release_tag == 'checkout'
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35' > /dev/null
-          android/gradlew -p android :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-36' > /dev/null
+          android/gradlew -p android :mobile:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
             -PdictateVersionCode=2000000000 --no-daemon
           key="$RUNNER_TEMP/emulator-key.p12"
           trap 'rm -f "$key"' EXIT

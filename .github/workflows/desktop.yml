@@ -2,7 +2,7 @@ name: Build and release
 on:
   push:
     branches: ['**']
-    paths-ignore: ['TASKS.md', 'AGENTS.md', 'ARCHITECTURE.md', 'mobile/*.properties', 'mobile/*.gradle.kts', 'README.md', 'README.ru.md', 'docs/**', 'ios/**', 'mobile/src/iosMain/**', 'mobile/src/clientMain/**', 'mobile/src/nativeInterop/**', 'mobile/src/commonTest/**', '.github/checks/**', '.github/workflows/**']
+    paths-ignore: ['TASKS.md', 'AGENTS.md', 'ARCHITECTURE.md', 'README.md', 'README.ru.md', 'docs/**', 'ios/**', 'mobile/src/iosMain/**', 'mobile/src/nativeInterop/**', 'mobile/src/commonTest/**', '.github/checks/**', '.github/workflows/**']
   pull_request:
   workflow_dispatch:
 
@@ -83,13 +83,13 @@ jobs:
           java-version: '17'
       - name: Install Android SDK 35 if missing
         run: |
-          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -d "$ANDROID_HOME/platforms/android-35" ]]; then
-            sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -d "$ANDROID_HOME/platforms/android-36" ]]; then
+            sdkmanager "platforms;android-36" "build-tools;35.0.0"
           fi
       - name: Test and build optimized APKs
         working-directory: android
         run: |
-          ./gradlew :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+          ./gradlew :mobile:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
             -PsplitApks=true -PdictateVersionCode="$((1000 + GITHUB_RUN_NUMBER))" --no-daemon
       - uses: actions/upload-artifact@v4
         with:

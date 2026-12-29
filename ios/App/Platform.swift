@@ -79,6 +79,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         if !text.isEmpty && preference(key: "settings_clipboard_on_paste") == "true" { writeClipboard(text: text) }
         recorder.finish(text)
     }
+    func timeLabel(epochMillis: Int64) -> String {
+        DateFormatter.localizedString(from: Date(timeIntervalSince1970: Double(epochMillis) / 1000),
+                                     dateStyle: .none, timeStyle: .short)
+    }
     func writeClipboard(text: String) { UIPasteboard.general.string = text }
     func download(asset: ModelAsset) { models.download(asset) }
     func cancelDownload(id: String) { models.cancel(id) }

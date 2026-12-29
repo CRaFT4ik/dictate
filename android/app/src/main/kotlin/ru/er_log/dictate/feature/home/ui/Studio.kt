@@ -6,9 +6,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,15 +53,5 @@ private fun Timer(capture: Capture?) {
             delay(100)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AnimatedContent(elapsed / 10, transitionSpec = {
-            val direction = if (targetState > initialState) 1 else -1
-            slideInVertically(tween(190)) { it * direction } togetherWith
-                slideOutVertically(tween(190)) { -it * direction }
-        }, label = "Timer seconds") { seconds ->
-            Text("%02d:%02d".format(seconds / 60, seconds % 60), color = Color.White,
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
-        }
-        Text("." + elapsed % 10, color = Mint, style = MaterialTheme.typography.titleMedium)
-    }
+    StudioTimer(elapsed)
 }

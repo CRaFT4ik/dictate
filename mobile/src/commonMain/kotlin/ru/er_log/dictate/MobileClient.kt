@@ -1,6 +1,7 @@
 package ru.er_log.dictate
 
 import androidx.compose.runtime.*
+import ru.er_log.dictate.core.transcribe.Phrase
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
@@ -17,6 +18,7 @@ interface MobilePlatform {
     fun beginAudio(): Boolean
     fun endAudio()
     fun complete(text: String)
+    fun timeLabel(epochMillis: Long): String
     fun writeClipboard(text: String)
     fun download(asset: ModelAsset)
     fun cancelDownload(id: String)
@@ -67,7 +69,7 @@ class MobileClient internal constructor(
     internal var update by mutableStateOf("")
     internal var updateLink by mutableStateOf("")
     internal var notice by mutableStateOf("")
-    internal val history = mutableStateListOf<String>()
+    internal val history = mutableStateListOf<Phrase>()
     internal var preview by mutableStateOf("")
     internal var stage by mutableStateOf(Stage.Idle)
         private set
@@ -171,7 +173,7 @@ class MobileClient internal constructor(
                     }
                 }
                 if (text.isBlank()) notice = t("toast_no_speech") else {
-                    history.add(0, text)
+                    history.add(0, Phrase(text, kotlin.time.Clock.System.now().toEpochMilliseconds()))
                     if (history.size > 30) history.removeAt(30)
                     platform.recordStats(text.trim().split(Regex("\\s+")).size, sampleCount.toDouble() / SAMPLE_RATE)
                     finalText = text

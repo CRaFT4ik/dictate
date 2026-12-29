@@ -12,11 +12,12 @@
 
 ## Мобильный код
 
-- `mobile/src/commonMain` содержит общие навигацию Compose, тему, студию, волну, каталог моделей и алгоритмы распознавания. Android компилирует этот каталог как исходники основного приложения, сохраняя свой Gradle, Kotlin, Compose BOM, JNI и правила R8. Проверяйте изменения в обоих графах зависимостей.
-- `mobile/src/clientMain` компилируется в составе commonMain сборки KMP для iOS и JVM. Здесь экраны и управление сеансом зависят от интерфейса MobilePlatform. Android сохраняет собственные экраны настройки разрешений, WorkManager, Room и службы ввода.
+- Откройте `android/` как единый проект Gradle. В нём два модуля. Android-приложение `:app` зависит от Android-варианта KMP-библиотеки `:mobile`. Xcode вызывает `:mobile:embedAndSignAppleFrameworkForXcode` из той же сборки. JVM-цель служит для быстрых тестов общего кода.
+- В `mobile/src/commonMain` находятся навигация Compose, тема, студия, волна, таймер, история, статистика, настройки, каталог моделей и алгоритмы распознавания. Экраны получают состояние, действия и локализованные строки от клиентов.
+- В `mobile/src/androidMain` находится адаптер Android для волны. В `:app` остаются Android-разрешения, WorkManager, Room и службы ввода.
 - `mobile/src/iosMain` связывает статический DictateKit с ComposeUIViewController и C API sherpa-onnx. Kotlin обрабатывает один поток аудио на сеанс. Интерфейс обновляется на главном потоке, инференс выполняется в фоновом диспетчере.
 - `ios/App` реализует MobilePlatform через UIKit, AVAudioEngine, фоновый URLSession и системные API. `ios/Keyboard` использует UIInputViewController. Расширение не загружает модели и Compose. `ios/Shared` содержит протокол обмена внутри App Group.
-- Версии библиотек и цели KMP находятся в `mobile/build.gradle.kts`, спецификация Xcode в `ios/project.yml`. В проект Xcode попадают общие строки из ресурсов Android и подписи iOS из `ios/scripts/resources.py`.
+- Каталог версий находится в `android/gradle/libs.versions.toml`, цели KMP в `mobile/build.gradle.kts`, спецификация Xcode в `ios/project.yml`. В проект Xcode попадают общие строки из ресурсов Android и подписи iOS из `ios/scripts/resources.py`.
 
 ## Карта кода
 
@@ -37,7 +38,7 @@ WorkManager запускает отдельную задачу для каждо
 
 ### Android · контрольный список
 
-Сценарий **Android release checks** запускается вручную после публикации APK. В `release_tag` укажите тег проверяемого релиза вида `dictate-build-123`. Пустое поле выбирает последний опубликованный релиз в начале проверки. Перед установкой сценарий сверяет SHA-256. Для проверки движения включите `record_speech`. При измерении задержки оставьте запись экрана выключенной. В журнале сценария строки `Studio stop-to-result` и `Overlay stop-to-result` показывают время от остановки до получения текста в приложении, без вставки и ожидания интерфейса.
+Сценарий **Android release checks** запускается вручную. Для проверки исходников выбранной ветки передайте `checkout` в поле `release_tag`. Сценарий соберёт универсальный APK с R8 и подпишет временным ключом эмулятора. В `release_tag` укажите тег проверяемого релиза вида `dictate-build-123`. Пустое поле выбирает последний опубликованный релиз в начале проверки. Для опубликованного APK перед установкой сценарий сверяет SHA-256. Для проверки движения включите `record_speech`. При измерении задержки оставьте запись экрана выключенной. В журнале сценария строки `Studio stop-to-result` и `Overlay stop-to-result` показывают время от остановки до получения текста в приложении, без вставки и ожидания интерфейса.
 
 | Задача | Реализация и проверка |
 |---|---|
@@ -47,7 +48,7 @@ WorkManager запускает отдельную задачу для каждо
 | Вставка | Служба специальных возможностей работает с активным редактором. На Android 13+ сначала используется AccessibilityInputConnection.commitText. Если редактор не поддерживает его, ACTION_SET_TEXT разрешён только при известном выделении или пустом поле. При смене поля вставка отменяется. При недоступной вставке фраза остаётся в истории и копируется в буфер. Проверить ввод в середину строки, выделение и отсутствие фокуса. |
 | Модели | Проверить загрузку, уведомление, отмену, переключение языка, удаление и повторную установку. Для офлайн-проверки отключить сеть после установки. |
 | Диагностика | Journal хранит события и необработанные исключения JVM отдельно в noBackupFilesDir/diagnostics. Для каждого журнала есть текущий и предыдущий файл по 256 КиБ. В настройках «Поделиться журналом» открывает системное меню отправки. Проверить цепочки исключений и отсутствие текста фраз. |
-| Оптимизация | Для выпуска выполнить в android/ команду `./gradlew :app:lintRelease :app:testReleaseUnitTest :app:assembleRelease -PsplitApks=true`. Сохранить `app/build/outputs/mapping/release/mapping.txt` для расшифровки стеков R8 именно этой сборки. Проверить запуск и распознавание в подписанных APK. |
+| Оптимизация | Для выпуска выполнить в android/ команду `./gradlew :mobile:jvmTest :app:lintRelease :app:testReleaseUnitTest :app:assembleRelease -PsplitApks=true`. Сохранить `app/build/outputs/mapping/release/mapping.txt` для расшифровки стеков R8 именно этой сборки. Проверить запуск и распознавание в подписанных APK. |
 
 
 ## Обновления приложения
@@ -63,7 +64,7 @@ WorkManager запускает отдельную задачу для каждо
 | `python build.py windows` | `platforms/windows/dist/Dictate.exe` и ZIP. На Windows нужны 64-битный Python, PyInstaller и Rust MSVC |
 | `python build.py linux` | `dist/Dictate-linux.tar.gz` со стартовым файлом `Start-Dictate.sh` |
 | `python build.py macos` | На Mac с Python 3.12, uv, rustup и Xcode Command Line Tools получается `dist/Dictate-macos.zip` с `Dictate.app` |
-| `cd android` и `./gradlew :app:assembleDebug` | `android/app/build/outputs/apk/debug/app-debug.apk`. В Windows используйте `gradlew.bat`. Нужны JDK 17 и Android SDK 35 |
+| `cd android` и `./gradlew :mobile:jvmTest :app:assembleDebug` | `android/app/build/outputs/apk/debug/app-debug.apk`. В Windows используйте `gradlew.bat`. Нужны JDK 17 и Android SDK 35 |
 
 Все три настольные сборки берут код из корневого пакета `dictation/`.
 В `platforms/windows/` находятся [загрузчик, трей и инструменты](platforms/windows/README.md).
@@ -84,5 +85,5 @@ Linux-архив и сборки Unix для другой ОС содержат 
 - `python -m pip install pytest numpy flask requests`, затем `python -m pytest -q`.
   Интеграционный тест запускает сервер на свободном порту с временной конфигурацией,
   если Whisper large-v3-turbo уже есть в кэше. Для него установите `faster-whisper`.
-- В `android/` выполните `./gradlew :app:testDebugUnitTest`.
+- В `android/` выполните `./gradlew :mobile:jvmTest :app:testDebugUnitTest`.
 - Для Windows проверьте `Dictate.exe --tray`, возврат окна, сворачивание и выход крестиком.

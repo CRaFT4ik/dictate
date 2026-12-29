@@ -1,7 +1,6 @@
 package ru.er_log.dictate.core.models
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.*
 
 class SpeechWindowTest {
     private val voice = FloatArray(512) { .08f }

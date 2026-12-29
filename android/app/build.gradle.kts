@@ -17,11 +17,10 @@ val licenseAssets by tasks.registering(Sync::class) {
 tasks.named("preBuild") { dependsOn(licenseAssets) }
 
 android {
-    sourceSets.getByName("main").java.srcDir("../../mobile/src/commonMain/kotlin")
     sourceSets.getByName("main").assets.srcDir(licenseDir)
 
     namespace = "ru.er_log.dictate"
-    compileSdk = 35
+    compileSdk = libs.versions.compileSdk.get().toInt()
     // Compress the four CPU variants in the universal APK. Android extracts
     // only the native libraries for the device's ABI during installation.
     packaging.jniLibs.useLegacyPackaging = true
@@ -36,9 +35,9 @@ android {
 
     defaultConfig {
         applicationId = "ru.er_log.dictate"
-        minSdk = 26
+        minSdk = libs.versions.minSdk.get().toInt()
         if (!splitApks) ndk.abiFilters += supportedAbis
-        targetSdk = 35
+        targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = providers.gradleProperty("dictateVersionCode").orNull?.toInt() ?: 5
         versionName = "1.4"
 
@@ -64,11 +63,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
 }
+
+kotlin { jvmToolchain(17) }
 
 // Upstream publishes its Android AAR as a GitHub release, outside Maven Central.
 val sherpaVersion = "1.12.39"
@@ -90,6 +87,7 @@ val prepareSherpa by tasks.registering {
 }
 
 dependencies {
+    implementation(project(":mobile"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.compose)

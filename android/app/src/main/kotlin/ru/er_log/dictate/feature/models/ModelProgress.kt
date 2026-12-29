@@ -1,8 +1,6 @@
 package ru.er_log.dictate.feature.models
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -40,16 +38,7 @@ internal fun ModelProgress(model: SpeechModel, job: WorkInfo, cancel: (() -> Uni
     val context = LocalContext.current
     val percent = job.progress.getInt("percent", 0)
     val waiting = job.state != WorkInfo.State.RUNNING
-    if (waiting || percent == 100) LinearProgressIndicator(Modifier.fillMaxWidth())
-    else {
-        val fraction by animateFloatAsState(percent / 100f, tween(340), label = "Model download")
-        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val label = model.progressLabel(context, job)
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-        if (cancel != null) TextButton(onClick = cancel) { Text(stringResource(R.string.model_cancel)) }
-    }
+    DownloadProgress(percent, waiting, model.progressLabel(context, job), stringResource(R.string.model_cancel), cancel)
 }
 
 @Composable

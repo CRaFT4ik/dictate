@@ -1,11 +1,17 @@
 plugins {
-    kotlin("multiplatform") version "2.3.20"
-    id("org.jetbrains.compose") version "1.10.3"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.3.20"
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.multiplatform)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
 }
 
 kotlin {
     jvmToolchain(17)
+    android {
+        namespace = "ru.er_log.dictate.mobile"
+        compileSdk = libs.versions.compileSdk.get().toInt()
+        minSdk = libs.versions.minSdk.get().toInt()
+    }
     jvm()
     if (System.getProperty("os.name").startsWith("Mac")) {
         listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
@@ -20,10 +26,9 @@ kotlin {
     }
     sourceSets {
         commonMain {
-            kotlin.srcDir("src/clientMain/kotlin")
             dependencies {
-                implementation(compose.foundation)
-                implementation(compose.ui)
+                implementation("org.jetbrains.compose.foundation:foundation:1.10.3")
+                implementation("org.jetbrains.compose.ui:ui:1.10.3")
                 implementation("org.jetbrains.compose.material3:material3:1.9.0")
                 implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
                 implementation("org.jetbrains.androidx.navigation:navigation-compose:2.9.2")

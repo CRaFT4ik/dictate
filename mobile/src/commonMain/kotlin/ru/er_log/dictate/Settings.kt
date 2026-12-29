@@ -1,12 +1,13 @@
 package ru.er_log.dictate
 
+import ru.er_log.dictate.feature.settings.ui.SettingsLabels
+import ru.er_log.dictate.feature.settings.ui.SettingsPage
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.core.theme.*
+import ru.er_log.dictate.feature.models.ModelLink
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
@@ -139,28 +141,39 @@ internal fun Update(c: MobileClient) = Panel {
 }
 
 @Composable
-internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) = Page(c, c.t("settings_title"), back) {
-    if (!c.microphone) Permission(c, false)
-    if (!c.keyboard) Permission(c, true)
-    Panel {
-        Row(Modifier.fillMaxWidth().clickable(onClick = models).padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Title(c.t("models_title"))
-                Hint(c.active?.title ?: c.t("select_language"))
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, c.t("models_title"))
-        }
-        HorizontalDivider()
-        Toggle(c, "settings_vibrate_on_record", true)
-        Toggle(c, "settings_clipboard_on_paste", false)
+internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) {
+    val copyKey = "settings_clipboard_on_paste"
+    val vibrateKey = "settings_vibrate_on_record"
+    var clipboard by remember { mutableStateOf(c.platform.preference(copyKey)?.toBoolean() ?: false) }
+    var vibrate by remember { mutableStateOf(c.platform.preference(vibrateKey)?.toBoolean() ?: true) }
+    SettingsPage(
+        labels = SettingsLabels(
+            settingsTitle = c.t("settings_title"),
+            settingsBack = c.t("settings_back"),
+            settingsClipboardOnPaste = c.t("settings_clipboard_on_paste"),
+            settingsClipboardOnPasteDesc = c.t("settings_clipboard_on_paste_desc"),
+            settingsVibrateOnRecord = c.t("settings_vibrate_on_record"),
+            shareLog = c.t("share_log"),
+            logExplain = c.t("log_explain"),
+        ),
+        onBack = back,
+        clipboard = clipboard,
+        setClipboardOnPaste = {
+            clipboard = it
+            c.platform.save(copyKey, it.toString())
+        },
+        vibrate = vibrate,
+        setVibrateOnRecord = {
+            vibrate = it
+            c.platform.save(vibrateKey, it.toString())
+        },
+        shareLog = c.platform::shareLog,
+        updates = { Update(c) },
+    ) {
+        if (!c.microphone) Permission(c, false)
+        if (!c.keyboard) Permission(c, true)
+        ModelLink(c.active, c.t("models_title"), c.t(if (c.pending) "model_loading" else "model_choose"), models)
+        Downloads(c)
+        KeyboardOptions(c)
     }
-    Downloads(c)
-    KeyboardOptions(c)
-    Update(c)
-    TextButton(c.platform::shareLog) { Text(c.t("share_log"), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    Hint(c.t("log_explain"))
-    Text("Eldar Tim. © 2026-now", Modifier.align(Alignment.CenterHorizontally)
-        .clickable { c.platform.visit("https://eldar.tv") }.padding(12.dp),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

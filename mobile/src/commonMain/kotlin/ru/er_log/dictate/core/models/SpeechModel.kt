@@ -1,6 +1,6 @@
 package ru.er_log.dictate.core.models
 
-internal enum class SpeechModel(
+enum class SpeechModel(
     val id: String,
     val language: String,
     val title: String,

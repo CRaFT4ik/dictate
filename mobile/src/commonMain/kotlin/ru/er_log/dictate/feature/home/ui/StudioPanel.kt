@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import ru.er_log.dictate.core.theme.*
 
 @Composable
-internal fun StudioPanel(
+fun StudioPanel(
     live: Boolean, busy: Boolean, studio: Boolean, label: String, stop: String, cancel: String,
     level: StateFlow<Float>, compact: Boolean, animate: Boolean,
     onAction: () -> Unit, onCancel: () -> Unit,

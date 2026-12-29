@@ -35,7 +35,7 @@ class SessionTest {
         client.stop()
         assertEquals(listOf(35 * 512, 45 * 512), calls)
         assertEquals(listOf("Привет. Мир"), host.results)
-        assertEquals(host.results, client.history.toList())
+        assertEquals(host.results, client.history.map { it.text })
         assertEquals(2, host.words)
         assertEquals(Stage.Idle, client.stage)
     }
@@ -74,6 +74,7 @@ private class TestPlatform : MobilePlatform {
     override fun beginAudio() = true
     override fun endAudio() { stops++ }
     override fun complete(text: String) { results += text }
+    override fun timeLabel(epochMillis: Long) = ""
     override fun writeClipboard(text: String) = error("Unexpected clipboard write")
     override fun download(asset: ModelAsset) {}
     override fun cancelDownload(id: String) {}

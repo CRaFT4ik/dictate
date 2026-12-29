@@ -5,6 +5,9 @@ on:
     paths:
       - 'ios/**'
       - 'mobile/**'
+      - 'android/*.gradle.kts'
+      - 'android/gradle.properties'
+      - 'android/gradle/**'
       - 'android/app/src/main/res/values*/**'
       - '.github/workflows/ios.yml'
 
@@ -35,9 +38,9 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.arch }}-26.3-${{ hashFiles('mobile/build.gradle.kts') }}
+          key: konan-${{ runner.arch }}-26.3-${{ hashFiles('mobile/build.gradle.kts', 'android/gradle/libs.versions.toml') }}
       - run: ios/scripts/prepare.sh
-      - run: android/gradlew -p mobile jvmTest compileKotlinIosSimulatorArm64
+      - run: android/gradlew -p android :mobile:jvmTest :mobile:compileKotlinIosSimulatorArm64
       - name: Build iPhone Simulator app and keyboard
         working-directory: ios
         run: |

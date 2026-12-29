@@ -3,7 +3,7 @@ package ru.er_log.dictate.core.models
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal const val SAMPLE_RATE = 16_000
+const val SAMPLE_RATE = 16_000
 
 // Silence closes a sentence, not the input session. Keep the surrounding
 // speech available to the decoder and cap long gaps to one pause.

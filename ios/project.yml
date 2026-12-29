@@ -55,7 +55,7 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           cd "$SRCROOT/.."
-          android/gradlew -p mobile embedAndSignAppleFrameworkForXcode
+          android/gradlew -p android :mobile:embedAndSignAppleFrameworkForXcode
     dependencies:
       - target: DictateKeyboard
         embed: true

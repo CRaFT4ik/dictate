@@ -5,13 +5,13 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal interface SpeechEngine : AutoCloseable {
+interface SpeechEngine : AutoCloseable {
     suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String
 }
 
-internal class Hypothesis(val text: String, val tokens: Array<String>, val timestamps: FloatArray)
+class Hypothesis(val text: String, val tokens: Array<String>, val timestamps: FloatArray)
 
-internal interface AudioStream {
+interface AudioStream {
     fun acceptWaveform(samples: FloatArray, rate: Int)
     fun inputFinished()
     fun ready(): Boolean
@@ -20,7 +20,7 @@ internal interface AudioStream {
     fun release()
 }
 
-internal abstract class StreamingSpeech : SpeechEngine {
+abstract class StreamingSpeech : SpeechEngine {
     protected abstract fun createStream(): AudioStream
     private val tokenLatency = .4f
 
@@ -90,7 +90,7 @@ internal abstract class StreamingSpeech : SpeechEngine {
 
 }
 
-internal abstract class PhraseSpeech : SpeechEngine {
+abstract class PhraseSpeech : SpeechEngine {
     protected abstract fun infer(samples: FloatArray): Hypothesis
 
     override suspend fun recognize(audio: ReceiveChannel<FloatArray>, preview: ((String) -> Unit)?): String {

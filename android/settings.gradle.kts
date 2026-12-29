@@ -15,10 +15,13 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
         mavenCentral()
+        google()
     }
 }
 
 rootProject.name = "dictate"
 include(":app")
+
+include(":mobile")
+project(":mobile").projectDir = file("../mobile")

@@ -33,7 +33,6 @@ internal data class Capture(
     val processing: Boolean = false,
     val target: InputTarget? = null,
 )
-internal data class Phrase(val text: String, val timestamp: Long)
 
 /** The activity and overlay share one microphone. Only its owner may finish a recording. */
 internal class DictationSession(

@@ -14,7 +14,7 @@ import kotlin.math.*
 
 /** Same layered ribbon, gradient, phase and attack/release envelope as ui/src/app.js. */
 @Composable
-internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier, animate: Boolean) {
+fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier, animate: Boolean) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mesh = remember { Ribbon() }
     LaunchedEffect(lifecycle, live, busy, animate) {

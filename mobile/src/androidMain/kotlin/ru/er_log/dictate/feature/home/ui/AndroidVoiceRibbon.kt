@@ -6,5 +6,5 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-internal fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier) =
+fun VoiceRibbon(level: StateFlow<Float>, live: Boolean, busy: Boolean, modifier: Modifier) =
     VoiceRibbon(level, live, busy, modifier, ValueAnimator.areAnimatorsEnabled())

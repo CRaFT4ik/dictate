@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.navigation.compose.*
 
 @Composable
-internal fun DictateNavigation(
+fun DictateNavigation(
     firstRoute: String,
     showModels: Boolean = false,
     modelsOpened: () -> Unit = {},
