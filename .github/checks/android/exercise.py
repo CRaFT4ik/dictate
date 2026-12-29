@@ -99,15 +99,13 @@ def inject(file="speech.wav"):
             # Closing the stream does not guarantee delivery of trailing silence.
             for _ in range(100):
                 yield silence
-        def realtime():
-            # gRPC can pull an entire WAV ahead of the emulated microphone.
-            # Keep at most one packet ready and avoid catch-up bursts after a stall.
-            for packet in packets():
-                started = time.monotonic()
-                yield packet
-                time.sleep(max(0, .020 - (time.monotonic() - started)))
 
-        controller.injectAudio(realtime(), timeout=30)
+        # In buffered mode the emulator controls delivery. Sleeping here as
+        # well starves the virtual microphone whenever the host is scheduled late.
+        started = time.monotonic()
+        controller.injectAudio(packets(), timeout=60)
+        print(f"Injected {file} ({wav.getnframes()/16000 + 4:.2f}s including silence)"
+              f" in {time.monotonic() - started:.2f}s")
 
 
 def check_navigation():

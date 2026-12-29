@@ -16,7 +16,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +32,7 @@ jobs:
         if: inputs.release_tag == 'checkout'
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-36' > /dev/null
-          android/gradlew -p android :mobile:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease \
+          android/gradlew -p android :mobile:jvmTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest \
             -PdictateVersionCode=2000000000 --no-daemon
           key="$RUNNER_TEMP/emulator-key.p12"
           trap 'rm -f "$key"' EXIT
@@ -64,6 +64,7 @@ jobs:
           unzip -q emulator.zip
           rm emulator.zip
       - name: Boot the test device
+        id: boot
         run: |
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -99,8 +100,9 @@ jobs:
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/gh/alphacep/vosk-api@$sample/python/example/test.wav" -o speech.wav
           echo "dcfea5712c43a43ba7ae8083afb39d36993e5a69c46e88b68aaa72b65cb615bb  speech.wav" | sha256sum -c
           model=sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16
-          curl -fsSL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$model.tar.bz2" |
-            tar xjO "$model/test_wavs/example.wav" > russian.wav
+          curl -fsSL --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$model.tar.bz2" -o giga.tar.bz2
+          echo "f9620a0099019c6afcee26525ef9ed3297fa50dd5691c1902af0c948fc1a470b  giga.tar.bz2" | sha256sum -c
+          tar xjfO giga.tar.bz2 "$model/test_wavs/example.wav" > russian.wav
           echo "d8aaaa18a5098d7c6de0595ae7ac1e64cacd0d4022af3595213bdaf23be77e69  russian.wav" | sha256sum -c
           for attempt in {1..100}; do
             kill -0 "$emulator_pid" 2>/dev/null || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
@@ -111,10 +113,18 @@ jobs:
           adb shell settings put system screen_off_timeout 1800000
           adb shell input keyevent 82
           adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+      - name: Check offline TinyASR switching and GigaAM with direct PCM
+        if: inputs.release_tag == 'checkout'
+        run: bash .github/checks/android/decoders.sh
+      - name: Install release APK and editor
+        id: release_install
+        if: ${{ !cancelled() && steps.boot.outcome == 'success' }}
+        run: |
           adb install Dictate-android.apk
           adb shell pm grant ru.er_log.dictate android.permission.POST_NOTIFICATIONS
           bash .github/checks/android/editor.sh
       - name: Exercise model management, audio, gestures, paste and diagnostics
+        if: ${{ !cancelled() && steps.release_install.outcome == 'success' }}
         env:
           PYTHONPATH: .
           RECORD_SPEECH: ${{ inputs.record_speech }}
