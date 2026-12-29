@@ -19,11 +19,14 @@ abstract class TinySpeech : PhraseSpeech() {
     }
 }
 
-/** The first choice is the primary language. Changing the filter alone must
- * never change an active decoder or the app's display language. */
+/** The first language is the fallback when the speech is too short to identify. */
 fun speechPreferences(value: String?, fallback: String): List<String> =
     value.orEmpty().split(',').filter { it in speechNames }.distinct()
-        .ifEmpty { listOf(fallback.takeIf { it in speechNames } ?: "en") }
+        .ifEmpty {
+            val base = fallback.substringBefore('-').substringBefore('_')
+            listOf(fallback.takeIf { it in speechNames } ?: base.takeIf { it in speechNames }
+                ?: speechNames.keys.firstOrNull { it.startsWith("$base-") } ?: "en")
+        }
 
 fun SpeechModel.preferredCode(preferences: List<String>): String =
     preferences.firstOrNull { it in codes } ?: codes.first()
@@ -34,8 +37,8 @@ fun SpeechModel.label(code: String): String =
 // Each language has one owner. Prefer the selected pack when installed packs
 // overlap. The active language also provides the short-utterance fallback.
 fun SpeechModel.additionalLanguages(code: String, choices: List<String>,
-    installed: Set<SpeechModel>, automatic: Boolean): Map<String, SpeechModel> {
-    if (!automatic || tinyPack == null || choices.size < 2 || code !in choices) return emptyMap()
+    installed: Set<SpeechModel>): Map<String, SpeechModel> {
+    if (tinyPack == null || choices.size < 2 || code !in choices) return emptyMap()
     return buildMap {
         for (choice in choices) {
             if (choice == code) continue
@@ -46,8 +49,8 @@ fun SpeechModel.additionalLanguages(code: String, choices: List<String>,
     }
 }
 
-fun SpeechModel.activeLabel(code: String, choices: List<String>, installed: Set<SpeechModel>, automatic: Boolean): String {
-    val extra = additionalLanguages(code, choices, installed, automatic)
+fun SpeechModel.activeLabel(code: String, choices: List<String>, installed: Set<SpeechModel>): String {
+    val extra = additionalLanguages(code, choices, installed)
     return if (extra.isEmpty()) label(code) else (listOf(code) + extra.keys).joinToString(" + ") { it.uppercase() }
 }
 

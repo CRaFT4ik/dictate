@@ -3,6 +3,7 @@ package ru.er_log.dictate.feature.models
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
@@ -33,7 +34,7 @@ fun ModelLink(
                 AnimatedContent(active to languages, transitionSpec = {
                     slideInVertically { it } togetherWith slideOutVertically { -it }
                 }, label = "Active model") { (model, label) ->
-                    Text(model?.let { (label ?: it.label(it.codes.first())) + " · " + it.title } ?:
+                    Text(model?.let { it.title + " · " + (label ?: it.label(it.codes.first())) } ?:
                         emptyLabel,
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -61,7 +62,7 @@ fun DownloadProgress(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelPanel(
-    model: SpeechModel, code: String, selectCode: (String) -> Unit, space: DeviceSpace, resources: ResourceLabels, active: Boolean, installed: Boolean,
+    model: SpeechModel, space: DeviceSpace, resources: ResourceLabels, active: Boolean, installed: Boolean,
     diskLabel: String, activeLabel: String, activateLabel: String,
     deleteLabel: String, downloadLabel: String, failure: String?,
     download: () -> Unit, activate: () -> Unit, delete: () -> Unit,
@@ -76,28 +77,20 @@ fun ModelPanel(
         Column(Modifier.fillMaxWidth().animateContentSize(spring(.84f, 450f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = CircleShape, color = if (active) colors.primary else colors.secondaryContainer) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Text(code.substringBefore("-").substringBefore("_").uppercase(), style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.size(40.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
+                        for (height in listOf(7, 14, 21, 12, 6)) {
+                            Box(Modifier.size(2.dp, height.dp).background(LocalContentColor.current, CircleShape))
+                        }
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(model.label(code), style = MaterialTheme.typography.titleLarge)
-                    Text(model.title, style = MaterialTheme.typography.bodyMedium)
+                    Text(model.title, style = MaterialTheme.typography.titleMedium)
+                    Text(model.language, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 AnimatedVisibility(installed, enter = expandHorizontally() + scaleIn(spring(.58f, 500f)),
                     exit = shrinkHorizontally() + scaleOut()) {
                     IconButton(onClick = delete, enabled = canEdit) { Icon(Icons.Default.Delete, deleteLabel) }
-                }
-            }
-            if (model.codes.size > 1) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    model.codes.forEach { option ->
-                        FilterChip(code == option, { selectCode(option) }, enabled = canEdit && progress == null,
-                            label = { Text(speechNames.getValue(option)) },
-                            leadingIcon = if (code == option) {
-                                { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
-                            } else null)
-                    }
                 }
             }
             var expanded by rememberSaveable { mutableStateOf(false) }

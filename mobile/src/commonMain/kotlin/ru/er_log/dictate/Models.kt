@@ -60,12 +60,12 @@ internal fun Models(c: MobileClient, setup: Boolean, back: () -> Unit) {
         Capacity.Tight to c.t("capacity_tight"), Capacity.Fits to c.t("capacity_fits"),
         Capacity.Unknown to c.t("capacity_unknown")), c.t("capacity_plan"), c.t("capacity_ram"), c.t("capacity_no_ram"))
     Page(c, c.t("models_title"), back) {
-        SpeechCatalog(speechLabels(c), c.preferences, c.automatic, c::changeAutomatic, c::changePreferences,
-            c.installations.filterValues { it.path != null }.keys, c.active, c.active?.let(c::activeCode),
-            Modifier.fillMaxSize()) { model, code, selectCode ->
+        SpeechCatalog(speechLabels(c), c.preferences, c::changePreferences,
+            c.installations.filterValues { it.path != null }.keys, c.active,
+            Modifier.fillMaxSize()) { model, code ->
             val state = c.installations[model] ?: Installation()
             ModelPanel(
-                model, code, selectCode, c.space, resources, c.active == model && c.activeCode(model) == code, state.path != null,
+                model, c.space, resources, c.active == model && c.activeCode(model) == code, state.path != null,
                 c.t("model_size").replace("%1\$s", "${model.diskBytes / 1000000} MB"),
                 c.t("model_active"), c.t("model_activate"), c.t("model_delete"),
                 if (state.failure != null) c.t("model_retry") else
@@ -97,6 +97,4 @@ internal fun speechLabels(c: MobileClient) = SpeechLabels(
     c.t("speech_installed"),
     c.t("speech_done"),
     c.t("speech_empty"),
-    c.t("speech_detect"),
-    c.t("speech_detect_hint"),
 )

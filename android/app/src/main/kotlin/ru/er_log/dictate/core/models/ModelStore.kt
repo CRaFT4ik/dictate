@@ -6,6 +6,7 @@ import ru.er_log.dictate.core.diagnostics.Journal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,22 +30,16 @@ internal class ModelStore(context: Context) {
     private val speech = MutableStateFlow(speechPreferences(preferences.getString("languages", null),
         java.util.Locale.getDefault().language))
     val languages = speech.asStateFlow()
-    private val detect = MutableStateFlow(preferences.getBoolean("detectSpeech", true))
-    val automatic = detect.asStateFlow()
-
-    fun setAutomatic(value: Boolean) {
-        preferences.edit().putBoolean("detectSpeech", value).apply()
-        detect.value = value
-    }
-
     fun setLanguages(value: List<String>) {
         val codes = speechPreferences(value.joinToString(","), speech.value.first())
         preferences.edit().putString("languages", codes.joinToString(",")).apply()
         speech.value = codes
+        state.update { it.copy(code = it.active?.preferredCode(codes)) }
     }
 
     private val lock = Mutex()
     private var loaded: SpeechEngine? = null
+    private var loadedCode: String? = null
     private var routes = emptyMap<String, String>()
     private val state = MutableStateFlow(scan(preferences.getString("active", null)))
     val library = state.asStateFlow()
@@ -54,10 +49,7 @@ internal class ModelStore(context: Context) {
             model.isComplete(File(root, model.id))
         }
         val active = installed.find { it.id == selected } ?: installed.firstOrNull()
-        val code = active?.let { model ->
-            preferences.getString("code."+model.id, null)?.takeIf { it in model.codes }
-                ?: model.preferredCode(speech.value)
-        }
+        val code = active?.preferredCode(speech.value)
         return Library(installed, active, code)
     }
 
@@ -74,7 +66,7 @@ internal class ModelStore(context: Context) {
     suspend fun activate(model: SpeechModel, code: String) = withContext(Dispatchers.IO) {
         lock.withLock {
             require(code in model.codes)
-            preferences.edit().putString("code."+model.id, code).apply()
+            if (code !in speech.value) setLanguages(listOf(code) + speech.value.drop(1))
             refresh(model)
         }
     }
@@ -85,7 +77,9 @@ internal class ModelStore(context: Context) {
             if (directory.exists()) check(directory.deleteRecursively())
             check(staged.renameTo(directory))
         }
-        if (code != null && code in model.codes) preferences.edit().putString("code."+model.id, code).apply()
+        if (state.value.active == null && code != null && code in model.codes && model.codes.none { it in speech.value }) {
+            setLanguages(listOf(code) + speech.value.drop(1))
+        }
         refresh(state.value.active ?: model)
         // These downloaded caches are incompatible with the new decoder.
         if (model.tinyPack == null) File(root, if (model == SpeechModel.RU) "vosk-model-small-ru-0.22" else "vosk-model-small-en-us-0.15").deleteRecursively()
@@ -104,12 +98,14 @@ internal class ModelStore(context: Context) {
 
     suspend fun <T> recognize(block: suspend (SpeechEngine) -> T): T? = lock.withLock {
         val active = state.value.active ?: return@withLock null
-        val code = checkNotNull(state.value.code)
-        val extra = active.additionalLanguages(code, speech.value, state.value.installed, detect.value)
+        val choices = speech.value
+        val code = active.preferredCode(choices)
+        val extra = active.additionalLanguages(code, choices, state.value.installed)
             .mapValues { File(root, it.value.id).path }
-        if (extra != routes) {
+        if (code != loadedCode || extra != routes) {
             loaded?.close()
             loaded = null
+            loadedCode = code
             routes = extra
         }
         val model = loaded ?: run {

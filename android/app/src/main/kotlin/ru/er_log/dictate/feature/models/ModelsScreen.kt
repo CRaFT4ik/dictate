@@ -36,8 +36,7 @@ internal fun ModelShortcut(onClick: () -> Unit, downloading: Boolean, modifier: 
     val store = koinInject<ModelStore>()
     val library by store.library.collectAsStateWithLifecycle()
     val choices by store.languages.collectAsStateWithLifecycle()
-    val automatic by store.automatic.collectAsStateWithLifecycle()
-    val label = library.active?.activeLabel(checkNotNull(library.code), choices, library.installed, automatic)
+    val label = library.active?.activeLabel(checkNotNull(library.code), choices, library.installed)
     ModelLink(library.active, stringResource(R.string.models_title),
         stringResource(if (downloading) R.string.model_loading else R.string.model_choose), onClick, modifier, label)
 }
@@ -96,13 +95,12 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
         })
     }) { padding ->
         val choices by store.languages.collectAsStateWithLifecycle()
-        val automatic by store.automatic.collectAsStateWithLifecycle()
         if (jobs == null) {
             LinearProgressIndicator(Modifier.padding(padding).fillMaxWidth())
         } else {
-            SpeechCatalog(speechLabels(), choices, automatic, store::setAutomatic, store::setLanguages, library.installed,
-                library.active, library.code, Modifier.fillMaxSize().padding(padding)) { model, code, selectCode ->
-                ModelCard(model, code, selectCode, space, resources, library, jobs[model],
+            SpeechCatalog(speechLabels(), choices, store::setLanguages, library.installed,
+                library.active, Modifier.fillMaxSize().padding(padding)) { model, code ->
+                ModelCard(model, code, space, resources, library, jobs[model],
                     download = {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -139,7 +137,7 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun ModelCard(
-    model: SpeechModel, code: String, selectCode: (String) -> Unit, space: DeviceSpace, resources: ResourceLabels, library: Library, job: WorkInfo?,
+    model: SpeechModel, code: String, space: DeviceSpace, resources: ResourceLabels, library: Library, job: WorkInfo?,
     download: () -> Unit, cancel: () -> Unit, activate: () -> Unit, delete: () -> Unit,
 ) {
     val active = library.active == model && library.code == code
@@ -149,7 +147,7 @@ private fun ModelCard(
     val archive = size(model.archiveBytes)
     val failure = job?.takeIf { it.state == WorkInfo.State.FAILED }?.let { stringResource(it.failureMessage()) }
     ModelPanel(
-        model, code, selectCode, space, resources, active, installed, stringResource(R.string.model_size, size(model.diskBytes)),
+        model, space, resources, active, installed, stringResource(R.string.model_size, size(model.diskBytes)),
         stringResource(R.string.model_active), stringResource(R.string.model_activate),
         stringResource(R.string.model_delete),
         if (failure != null) stringResource(R.string.model_retry) else stringResource(R.string.model_download, archive),
@@ -169,6 +167,4 @@ internal fun speechLabels() = SpeechLabels(
     stringResource(R.string.speech_installed),
     stringResource(R.string.speech_done),
     stringResource(R.string.speech_empty),
-    stringResource(R.string.speech_detect),
-    stringResource(R.string.speech_detect_hint),
 )

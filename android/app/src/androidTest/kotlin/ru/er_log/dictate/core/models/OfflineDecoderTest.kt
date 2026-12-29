@@ -47,6 +47,7 @@ class OfflineDecoderTest {
         try {
             runBlocking {
                 val manager = WorkManager.getInstance(app)
+                store.setLanguages(listOf("ru"))
                 manager.download(pack, "ru")
                 val job = withTimeout(240_000) {
                     store.downloads.first { it?.get(pack)?.state?.isFinished == true }!!.getValue(pack)
@@ -62,11 +63,11 @@ class OfflineDecoderTest {
                 store.setLanguages(listOf("ru", "en"))
                 recognize(store, english, "90210")
                 recognize(store, russian + FloatArray(SAMPLE_RATE) + english, "похвал", "90210")
-                store.setAutomatic(false)
+                store.setLanguages(listOf("ru"))
                 recognize(store, russian, "похвал")
-                store.activate(pack, "en")
+                store.setLanguages(listOf("en"))
                 recognize(store, english, "90210")
-                store.activate(pack, "ru")
+                store.setLanguages(listOf("ru"))
                 recognize(store, russian, "похвал")
                 check(manager.getWorkInfosForUniqueWork(pack.workName).get().single().id == job.id)
                 check(store.delete(pack))

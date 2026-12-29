@@ -38,7 +38,7 @@ check_voice() {
     tar xjOf "$pending" "$model/test_wavs/example.wav" > "$docs/sample.wav"
     echo "d8aaaa18a5098d7c6de0595ae7ac1e64cacd0d4022af3595213bdaf23be77e69  $docs/sample.wav" | shasum -a 256 -c -
   fi
-  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -speechCode "${3:-en}" -speechLanguages "en,ru" -setup done -AppleLanguages '(ru)'
+  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -speechLanguages "en,ru" -setup done -AppleLanguages '(ru)'
   for ((n=0;n<360;n++)); do
     [[ -e "$docs/result.txt" ]] && break
     sleep 1

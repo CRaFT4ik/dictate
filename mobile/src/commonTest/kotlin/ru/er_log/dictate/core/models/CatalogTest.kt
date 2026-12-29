@@ -4,6 +4,8 @@ import kotlin.test.*
 
 class CatalogTest {
     @Test fun oneDownloadSupportsSeveralDecoders() {
+        assertEquals(listOf("ru"), speechPreferences(null, "ru-RU"))
+        assertEquals(listOf("zh-Hans"), speechPreferences(null, "zh"))
         val choices = speechPreferences("unknown,tt,ru,tt,en", "en")
         assertEquals(listOf("tt", "ru", "en"), choices)
         assertEquals("tt", SpeechModel.TINY_TT_BA.preferredCode(choices))
@@ -22,11 +24,10 @@ class CatalogTest {
         val second = SpeechModel.TINY_TT_BA
         val choices = listOf("ru", "en", "tt")
         val installed = setOf(main, second)
-        assertEquals(mapOf("en" to main, "tt" to second), main.additionalLanguages("ru", choices, installed, true))
-        assertEquals(mapOf("en" to main), main.additionalLanguages("ru", choices, setOf(main), true))
-        assertTrue(main.additionalLanguages("ru", choices, installed, false).isEmpty())
-        assertTrue(main.additionalLanguages("uk", choices, installed, true).isEmpty())
-        assertTrue(main.additionalLanguages("ru", listOf("ru"), installed, true).isEmpty())
+        assertEquals(mapOf("en" to main, "tt" to second), main.additionalLanguages("ru", choices, installed))
+        assertEquals(mapOf("en" to main), main.additionalLanguages("ru", choices, setOf(main)))
+        assertTrue(main.additionalLanguages("uk", choices, installed).isEmpty())
+        assertTrue(main.additionalLanguages("ru", listOf("ru"), installed).isEmpty())
     }
 
     @Test fun capacityAccountsForStagingAndUnknownMemory() {

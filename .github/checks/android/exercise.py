@@ -524,7 +524,7 @@ try:
     sh("logcat -c")
     open_app()
     d(text="Step 1 of 4").must_wait()
-    d(text="Choose a language").click()
+    d(textMatches="Choose a (model|language)").click()
     download = d(textStartsWith="Download ·")
     download.must_wait()
     if d(textStartsWith="Primary ·").exists:

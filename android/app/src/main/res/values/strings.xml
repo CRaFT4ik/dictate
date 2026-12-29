@@ -19,8 +19,8 @@
     <string name="model_cancel">Cancel</string>
     <string name="model_installing">Installing…</string>
     <string name="model_required">Download a speech model in Dictate first</string>
-    <string name="model_choose">Choose a language to start dictating</string>
-    <string name="model_help">Download a language once. Dictation works offline and your audio stays on this device.</string>
+    <string name="model_choose">Choose a model to start dictating</string>
+    <string name="model_help">Choose your languages and download a matching model. Dictation works offline.</string>
     <string name="model_active">In use</string>
     <string name="model_activate">Use model</string>
     <string name="model_delete">Delete model</string>
@@ -47,7 +47,7 @@
     <string name="working">Transcribing…</string>
     <string name="ready">Ready</string>
     <string name="setup">Setup</string>
-    <string name="select_language">Choose a language</string>
+    <string name="select_language">Choose a model</string>
     <string name="allow_mic">Allow microphone</string>
     <string name="overlay_title">Floating button</string>
     <string name="overlay_access">Allow display over other apps</string>
@@ -96,8 +96,6 @@
     <string name="check_updates">Check for updates</string>
     <string name="interface_language">App language</string>
     <string name="system_language">System default</string>
-    <string name="speech_detect">Detect spoken language</string>
-    <string name="speech_detect_hint">TinyASR listens for your selected languages in installed packs. Pause before switching languages.</string>
     <string name="speech_main">Primary</string>
     <string name="speech_extra">More languages</string>
     <string name="speech_find">Find a language</string>

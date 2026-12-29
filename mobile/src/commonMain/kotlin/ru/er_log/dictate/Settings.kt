@@ -78,7 +78,7 @@ internal fun Setup(c: MobileClient, models: () -> Unit, done: () -> Unit) {
                         1 -> Panel {
                             Title(c.t("select_language"))
                             Hint(c.t("model_help"))
-                            LanguageChoices(speechLabels(c), c.preferences, c.automatic, c::changeAutomatic, c::changePreferences)
+                            LanguageChoices(speechLabels(c), c.preferences, c::changePreferences)
                             Button(models) { Text(c.t("models_title")) }
                         }
                         2 -> Permission(c, true)

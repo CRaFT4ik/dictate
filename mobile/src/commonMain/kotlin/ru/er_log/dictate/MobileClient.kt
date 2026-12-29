@@ -85,21 +85,13 @@ class MobileClient internal constructor(
     private val engineLock = Mutex()
     private data class DecoderKey(val model: SpeechModel, val code: String, val extra: Map<String, String>)
     private var cached: Pair<DecoderKey, SpeechEngine>? = null
-    internal var automatic by mutableStateOf(platform.preference("detectSpeech") != "false")
-        private set
-    internal fun changeAutomatic(value: Boolean) {
-        platform.save("detectSpeech", value.toString())
-        automatic = value
-    }
     internal var preferences by mutableStateOf(speechPreferences(platform.preference("speechLanguages"),
         platform.preference("speechDefault") ?: "en"))
         private set
-    private var selectedCode by mutableStateOf(platform.preference("speechCode"))
-    internal fun activeCode(model: SpeechModel) =
-        selectedCode?.takeIf { model.id == preferred && it in model.codes } ?: model.preferredCode(preferences)
+    internal fun activeCode(model: SpeechModel) = model.preferredCode(preferences)
 
     internal fun activeLabel(model: SpeechModel) =
-        model.activeLabel(activeCode(model), preferences, installations.filterValues { it.path != null }.keys, automatic)
+        model.activeLabel(activeCode(model), preferences, installations.filterValues { it.path != null }.keys)
 
     internal fun changePreferences(codes: List<String>) {
         preferences = speechPreferences(codes.joinToString(","), preferences.first())
@@ -154,8 +146,7 @@ class MobileClient internal constructor(
 
     internal fun select(model: SpeechModel, code: String = model.preferredCode(preferences)) {
         require(code in model.codes)
-        selectedCode = code
-        platform.save("speechCode", code)
+        if (code !in preferences) changePreferences(listOf(code) + preferences.drop(1))
         preferred = model.id
         platform.save("model", model.id)
     }
@@ -189,7 +180,7 @@ class MobileClient internal constructor(
         }
         val code = activeCode(model)
         val ready = installations.filterValues { it.path != null }
-        val extra = model.additionalLanguages(code, preferences, ready.keys, automatic)
+        val extra = model.additionalLanguages(code, preferences, ready.keys)
             .mapValues { checkNotNull(ready.getValue(it.value).path) }
         val key = DecoderKey(model, code, extra)
         val channel = Channel<FloatArray>(384)

@@ -17,13 +17,12 @@ import ru.er_log.dictate.core.models.*
 class SpeechLabels(
     val primary: String, val extra: String, val find: String, val all: String,
     val installed: String, val close: String, val noResults: String,
-    val detect: String, val hint: String,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LanguageChoices(
-    labels: SpeechLabels, choices: List<String>, automatic: Boolean, setAutomatic: (Boolean) -> Unit,
+    labels: SpeechLabels, choices: List<String>,
     change: (List<String>) -> Unit,
 ) {
     var selecting by rememberSaveable { mutableStateOf<String?>(null) }
@@ -35,16 +34,6 @@ fun LanguageChoices(
         }
         AssistChip({ selecting = "extra" }, { Text("+ " + labels.extra) })
     }
-    androidx.compose.animation.AnimatedVisibility(choices.size > 1) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text(labels.detect, style = MaterialTheme.typography.titleSmall)
-                Text(labels.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(automatic, setAutomatic)
-        }
-    }
     selecting?.let { mode ->
         var query by rememberSaveable { mutableStateOf("") }
         val matches = remember(query) {
@@ -52,7 +41,14 @@ fun LanguageChoices(
             speechNames.keys.filter {
                 it.contains(filter, true) || speechNames.getValue(it).contains(filter, true) ||
                     searchNames[it].orEmpty().contains(filter, true)
-            }.sortedBy { speechNames[it] }
+            }.sortedWith(compareBy<String> { code ->
+                val terms = listOf(code, speechNames.getValue(code)) + searchNames[code].orEmpty().split(" ")
+                when {
+                    terms.any { it.equals(filter, true) } -> 0
+                    terms.any { it.startsWith(filter, true) } -> 1
+                    else -> 2
+                }
+            }.thenBy { speechNames[it] })
         }
         AlertDialog(onDismissRequest = { selecting = null },
             title = { Text(if (mode == "main") labels.primary else labels.extra) },
@@ -86,35 +82,29 @@ fun LanguageChoices(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SpeechCatalog(
-    labels: SpeechLabels, choices: List<String>, automatic: Boolean, setAutomatic: (Boolean) -> Unit,
+    labels: SpeechLabels, choices: List<String>,
     change: (List<String>) -> Unit,
-    installed: Set<SpeechModel>, active: SpeechModel?, activeCode: String?,
-    modifier: Modifier = Modifier, card: @Composable (SpeechModel, String, (String) -> Unit) -> Unit,
+    installed: Set<SpeechModel>, active: SpeechModel?,
+    modifier: Modifier = Modifier, card: @Composable (SpeechModel, String) -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     val shown = remember(choices, filter, installed, active) {
-        SpeechModel.entries.filter { model ->
+        val matches = SpeechModel.entries.filter { model ->
             when (filter) {
                 "*" -> true
                 "#" -> model in installed
                 else -> model == active || model.codes.any { it in choices }
             }
-        }.sortedBy { model ->
-            choices.indexOfFirst { it in model.codes }.let { if (it < 0) Int.MAX_VALUE else it }
         }
+        if (filter == "#") matches else matches.sortedWith(compareByDescending<SpeechModel> { model -> choices.count { it in model.codes } }
+            .thenBy { model -> choices.indexOfFirst { it in model.codes }.let { if (it < 0) Int.MAX_VALUE else it } })
     }
     LaunchedEffect(filter, choices) { list.scrollToItem(0) }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("languages") {
-            LanguageChoices(labels, choices, automatic, setAutomatic) { filter = ""; change(it) }
-            if (active?.tinyPack != null && activeCode != null && choices.size > 1 && automatic) {
-                val extra = active.additionalLanguages(activeCode, choices, installed, true)
-                val names = (listOf(activeCode) + extra.keys).joinToString(" · ") { speechNames.getValue(it) }
-                Text("TinyASR · $names", style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary)
-            }
+            LanguageChoices(labels, choices) { filter = ""; change(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(filter == "*", { filter = if (filter == "*") "" else "*" }, { Text(labels.all) })
                 FilterChip(filter == "#", { filter = if (filter == "#") "" else "#" },
@@ -123,10 +113,8 @@ fun SpeechCatalog(
         }
         if (shown.isEmpty()) item { Text(labels.noResults) }
         items(shown, key = { it.id }) { model ->
-            val initial = activeCode?.takeIf { active == model && it in model.codes } ?: model.preferredCode(choices)
-            var code by rememberSaveable(initial) { mutableStateOf(initial) }
             Column(Modifier.animateItem()) {
-                card(model, code) { code = it }
+                card(model, model.preferredCode(choices))
             }
         }
     }

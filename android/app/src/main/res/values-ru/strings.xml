@@ -4,8 +4,8 @@
     <string name="model_cancel">Отмена</string>
     <string name="model_installing">Установка…</string>
     <string name="model_required">Сначала скачайте модель речи в Dictate</string>
-    <string name="model_choose">Выберите язык для начала диктовки</string>
-    <string name="model_help">Скачайте нужный язык один раз. Диктовка работает без интернета, записи остаются на устройстве.</string>
+    <string name="model_choose">Выберите модель, чтобы начать диктовку</string>
+    <string name="model_help">Выберите языки и скачайте подходящую модель. Диктовка работает без интернета.</string>
     <string name="model_active">Выбрана</string>
     <string name="model_activate">Выбрать</string>
     <string name="model_delete">Удалить модель</string>
@@ -41,7 +41,7 @@
     <string name="working">Распознавание…</string>
     <string name="ready">Готово</string>
     <string name="setup">Настройка</string>
-    <string name="select_language">Выбрать язык</string>
+    <string name="select_language">Выбрать модель</string>
     <string name="allow_mic">Разрешить микрофон</string>
     <string name="overlay_title">Плавающая кнопка</string>
     <string name="overlay_access">Разрешите показ поверх окон</string>
@@ -93,8 +93,6 @@
     <string name="check_updates">Проверить обновления</string>
     <string name="interface_language">Язык интерфейса</string>
     <string name="system_language">Как в системе</string>
-    <string name="speech_detect">Определять язык по речи</string>
-    <string name="speech_detect_hint">TinyASR выбирает из ваших языков в установленных пакетах. Перед сменой языка сделайте паузу.</string>
     <string name="speech_main">Основной</string>
     <string name="speech_extra">Ещё языки</string>
     <string name="speech_find">Найти язык</string>
