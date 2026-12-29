@@ -28,6 +28,8 @@ fun speechPreferences(value: String?, fallback: String): List<String> =
                 ?: speechNames.keys.firstOrNull { it.startsWith("$base-") } ?: "en")
         }
 
+fun SpeechModel.supportsAll(choices: List<String>) = codes.containsAll(choices)
+
 fun SpeechModel.preferredCode(preferences: List<String>): String =
     preferences.firstOrNull { it in codes } ?: codes.first()
 

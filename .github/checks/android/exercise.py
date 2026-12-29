@@ -162,6 +162,14 @@ def models():
         # The input and result share the same name. The code only appears in the row.
         d(text="ru", className="android.widget.TextView").click()
         d(textStartsWith="Primary · Русский").must_wait()
+        d(text="+ More languages").click()
+        d(className="android.widget.EditText").set_text("English")
+        d(text="en", className="android.widget.TextView").click()
+        d(text="Done").click()
+        wait(lambda: d(textContains="TinyASR").exists and not d(textContains="GigaAM").exists
+             and not d(textContains="FastConformer").exists and download.count == 1, "language intersection")
+        shot("languages")
+        d(textStartsWith="English  ×").click()
         d(textContains="GigaAM").must_wait()
     time.sleep(.7)
     shot("catalog")
@@ -208,6 +216,7 @@ def models():
     d(text="Speech models").click()
     installed_filter = d(textStartsWith="Installed ·")
     if installed_filter.exists(timeout=2):
+        d(text="All models").click()
         installed_filter.click()
         d(textContains="FastConformer").must_wait()
         time.sleep(.6)
@@ -219,6 +228,7 @@ def models():
     d(text="Delete model")[d(text="Delete model").count - 1].click()
     if installed_filter.exists:
         installed_filter.click()
+        d(text="All models").click()
     download.must_wait()
     d.press("back")
     d(textContains="English (US)").must_wait()

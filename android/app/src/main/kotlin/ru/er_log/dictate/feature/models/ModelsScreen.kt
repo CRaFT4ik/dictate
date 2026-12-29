@@ -99,7 +99,7 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
             LinearProgressIndicator(Modifier.padding(padding).fillMaxWidth())
         } else {
             SpeechCatalog(speechLabels(), choices, store::setLanguages, library.installed,
-                library.active, Modifier.fillMaxSize().padding(padding)) { model, code ->
+                Modifier.fillMaxSize().padding(padding)) { model, code ->
                 ModelCard(model, code, space, resources, library, jobs[model],
                     download = {
                         if (Build.VERSION.SDK_INT >= 33 &&

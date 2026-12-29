@@ -12,6 +12,7 @@ const labels = {
   speechFiltered: ["По языкам", "Matching models", "Телләр буенча"],
   speechSearch: ["Найти язык", "Find a language", "Тел эзләү"],
   speechNone: ["Ничего не найдено", "No matches", "Берни дә табылмады"],
+  speechNoModel: ["Нет модели для всех выбранных языков.", "No model supports all selected languages.", "Сайланган барлык телләрне дә таный торган модель юк."],
   speechAll: ["Все модели", "All models", "Барлык модельләр"],
   speechSupported: ["Языки пакета", "Pack languages", "Пакет телләре"],
   autoPause: ["При смене языка сделайте паузу.", "Pause when switching languages.", "Телне алыштырганда туктап торыгыз."],
@@ -523,14 +524,21 @@ function modelInfo(id) {
 
 function renderModels(previous) {
   const list = $("models"), cat = state.catalog;
-  const rows = Object.keys(state.models).map(id => ({ id, ...modelInfo(id) }))
-    .filter(row => allPacks || row.matched.length)
+  let rows = Object.keys(state.models).map(id => ({ id, ...modelInfo(id) }))
+    .filter(row => allPacks || row.matched.length === speechChoices.length)
     .sort((a, b) => b.matched.length - a.matched.length ||
       Number(b.matched.includes(speechChoices[0])) - Number(a.matched.includes(speechChoices[0])) ||
       a.size - b.size);
-  selectedModel = rows.find(row => row.id === previous)?.id || rows[0].id;
+  if (!allPacks) {
+    // Offer one combined TinyASR download only when no single pack covers the selection.
+    const bundle = rows.find(row => row.packs.length > 1 && cat.models[row.id].codes.includes(speechChoices[0]));
+    const single = rows.some(row => row.packs.length === 1 && state.models[row.id][0] === "tinyasr");
+    rows = rows.filter(row => row.packs.length === 1 || (!single && row === bundle));
+  }
+  selectedModel = rows.find(row => row.id === previous)?.id || rows[0]?.id;
   list.replaceChildren();
-  for (const { id, codes, size, matched } of rows) {
+  if (!selectedModel) element(list, "small", t("speechNoModel"));
+  for (const { id, codes, size, matched, packs } of rows) {
     const [backend, , name] = state.models[id];
     const row = element(list, "label");
     const radio = element(row, "input");
@@ -539,7 +547,7 @@ function renderModels(previous) {
     radio.value = id;
     radio.checked = selectedModel === id;
     const body = element(row, "span");
-    element(body, "strong", backend === "tinyasr" ? "TinyASR" : name);
+    element(body, "strong", packs.length > 1 ? "TinyASR × " + packs.length : backend === "tinyasr" ? "TinyASR" : name);
     const ordered = [...new Set([...matched, ...["en", "ru", "tt", "es", "de"].filter(c => codes.includes(c)), ...codes])];
     const names = ordered.map(c => cat.names[c]);
     const caption = names.slice(0, 4).join(" · ") + (names.length > 4 ? "  +" + (names.length - 4) : "");
@@ -561,6 +569,7 @@ function renderModels(previous) {
   if ($("prefs").open) revealSelectedModel();
 }
 function revealSelectedModel() {
+  if (!selectedModel) return;
   const list = $("models");
   list.scrollTop = list.querySelector(":checked").parentElement.offsetTop;
 }
@@ -585,8 +594,7 @@ function changeSpeech() {
   allPacks = false;
   $("speechPicker").hidden = true;
   renderSpeechChips();
-  const current = modelInfo(selectedModel);
-  renderModels(current.matched.length === speechChoices.length ? selectedModel : null);
+  renderModels(selectedModel);
   syncForm();
   checkSelectedModel();
 }
@@ -632,6 +640,8 @@ $("speechAll").onclick = () => {
   $("speechPicker").hidden = true;
   renderSpeechChips();
   renderModels(selectedModel);
+  syncForm();
+  checkSelectedModel();
 };
 
 function renderSpeechResults() {
@@ -679,6 +689,11 @@ function sizeLabel(bytes) {
     (gb ? " GB" : " MB");
 }
 function showSpeechInfo() {
+  $("modelDetails").hidden = !selectedModel;
+  if (!selectedModel) {
+    $("modelNote").hidden = true;
+    return;
+  }
   const cat = state.catalog, id = selectedModel, info = modelInfo(id);
   const backend = state.models[id][0];
   const summary = $("modelSummary");
@@ -739,12 +754,12 @@ function showUpdate(status) {
   row.querySelector("span").textContent = t(status === "failed" ? "updateFailed" : status);
   button.hidden = !["available", "failed"].includes(status);
   button.textContent = t(status === "failed" ? "retry" : "update");
-  $("form").querySelector(".primary").disabled = status === "updating";
+  $("form").querySelector(".primary").disabled = !selectedModel || status === "updating";
   $("shortcutNotice").querySelector("button").disabled = status === "updating";
 }
 function checkSelectedModel() {
   showUpdate("");
-  send("checkModel", { model: selectedModel });
+  if (selectedModel) send("checkModel", { model: selectedModel });
 }
 $("updateModel").onclick = () => {
   showUpdate("updating");
@@ -759,7 +774,7 @@ function showAccessNotice() {
   }
 }
 function syncForm() {
-  $("compute").disabled = isMac || ["sherpa", "tinyasr"].includes(state.models[selectedModel][0]);
+  $("compute").disabled = !selectedModel || isMac || ["sherpa", "tinyasr"].includes(state.models[selectedModel][0]);
   if ($("compute").disabled) $("compute").value = "cpu";
   showSpeechInfo();
   showAccessNotice();
@@ -938,6 +953,7 @@ function proxyValue() {
 }
 $("form").onsubmit = (e) => {
   e.preventDefault();
+  if (!selectedModel) return;
   const proxy = proxyValue();
   if (proxy === null) {
     $("proxyError").hidden = false;

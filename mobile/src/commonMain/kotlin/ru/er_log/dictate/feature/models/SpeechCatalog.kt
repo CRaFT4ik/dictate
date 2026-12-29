@@ -84,31 +84,29 @@ fun LanguageChoices(
 fun SpeechCatalog(
     labels: SpeechLabels, choices: List<String>,
     change: (List<String>) -> Unit,
-    installed: Set<SpeechModel>, active: SpeechModel?,
+    installed: Set<SpeechModel>,
     modifier: Modifier = Modifier, card: @Composable (SpeechModel, String) -> Unit,
 ) {
-    var filter by rememberSaveable { mutableStateOf("") }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var installedOnly by rememberSaveable { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val shown = remember(choices, filter, installed, active) {
-        val matches = SpeechModel.entries.filter { model ->
-            when (filter) {
-                "*" -> true
-                "#" -> model in installed
-                else -> model == active || model.codes.any { it in choices }
-            }
-        }
-        if (filter == "#") matches else matches.sortedWith(compareByDescending<SpeechModel> { model -> choices.count { it in model.codes } }
-            .thenBy { model -> choices.indexOfFirst { it in model.codes }.let { if (it < 0) Int.MAX_VALUE else it } })
+    val matching = remember(choices, showAll) {
+        SpeechModel.entries.filter { showAll || it.supportsAll(choices) }
     }
-    LaunchedEffect(filter, choices) { list.scrollToItem(0) }
+    val downloaded = remember(matching, installed) { matching.filter { it in installed } }
+    val shown = if (installedOnly) downloaded else matching
+    LaunchedEffect(showAll, installedOnly, choices) { list.scrollToItem(0) }
     LazyColumn(modifier, state = list, contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("languages") {
-            LanguageChoices(labels, choices) { filter = ""; change(it) }
+            LanguageChoices(labels, choices) {
+                showAll = false
+                change(it)
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(filter == "*", { filter = if (filter == "*") "" else "*" }, { Text(labels.all) })
-                FilterChip(filter == "#", { filter = if (filter == "#") "" else "#" },
-                    { Text(labels.installed + " · " + installed.size) })
+                FilterChip(showAll, { showAll = !showAll }, { Text(labels.all) })
+                FilterChip(installedOnly, { installedOnly = !installedOnly },
+                    { Text(labels.installed + " · " + downloaded.size) })
             }
         }
         if (shown.isEmpty()) item { Text(labels.noResults) }

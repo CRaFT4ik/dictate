@@ -61,7 +61,7 @@ internal fun Models(c: MobileClient, setup: Boolean, back: () -> Unit) {
         Capacity.Unknown to c.t("capacity_unknown")), c.t("capacity_plan"), c.t("capacity_ram"), c.t("capacity_processing"))
     Page(c, c.t("models_title"), back) {
         SpeechCatalog(speechLabels(c), c.preferences, c::changePreferences,
-            c.installations.filterValues { it.path != null }.keys, c.active,
+            c.installations.filterValues { it.path != null }.keys,
             Modifier.fillMaxSize()) { model, code ->
             val state = c.installations[model] ?: Installation()
             ModelPanel(

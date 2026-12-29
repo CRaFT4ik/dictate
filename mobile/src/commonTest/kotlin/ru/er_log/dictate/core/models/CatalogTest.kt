@@ -19,6 +19,15 @@ class CatalogTest {
         }
     }
 
+    @Test fun languageFilterRequiresEverySelectedLanguageInOnePack() {
+        val both = listOf("ru", "en")
+        assertEquals(listOf(SpeechModel.TINY_EN_RU_UK), SpeechModel.entries.filter { it.supportsAll(both) })
+        assertTrue(SpeechModel.TINY_EN_RU_UK.supportsAll(both.reversed()))
+        assertFalse(SpeechModel.EN.supportsAll(both))
+        assertFalse(SpeechModel.RU.supportsAll(both))
+        assertTrue(SpeechModel.entries.none { it.supportsAll(listOf("ru", "tt")) })
+    }
+
     @Test fun autoOnlyUsesSelectedAndInstalledTinyLanguages() {
         val main = SpeechModel.TINY_EN_RU_UK
         val second = SpeechModel.TINY_TT_BA
