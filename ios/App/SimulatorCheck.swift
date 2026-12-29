@@ -9,8 +9,10 @@ import DictateKit
 enum SimulatorCheck {
     static let enabled = ProcessInfo.processInfo.arguments.contains("--check-voice")
     private static let docs = URL.documentsDirectory
+    private static let externalEditor = ProcessInfo.processInfo.arguments.contains("--editor")
 
     static func run(_ client: MobileClient, models: Models) {
+        if externalEditor { return transcribe(client) }
         let id = UserDefaults.standard.string(forKey: "model")!
         let asset = client.assets.first { $0.id == id }!
         if ProcessInfo.processInfo.arguments.contains("--download") {
@@ -61,10 +63,29 @@ enum SimulatorCheck {
                     for i in stride(from: 0, to: data.count, by: 2048) {
                         AppleSpeechKt.feed(client: client, bytes: data.subdata(in: i..<min(i + 2048, data.count)))
                     }
-                    checkInsertion()
+                    if externalEditor { handOff(client) } else { checkInsertion() }
                 }
             } catch { finish("ERROR: \(error)") }
         }
+    }
+
+    // PCM injection does not keep an audio device open. Grant this simulator
+    // check background time until the real stop command arrives. The recorder
+    // then uses its normal background task for decoding and result delivery.
+    private static func handOff(_ client: MobileClient) {
+        guard let state = Session.current(), state.state == "recording" else {
+            return finish("ERROR: no recording to hand off")
+        }
+        let task = UIApplication.shared.beginBackgroundTask(withName: "Simulator handoff", expirationHandler: nil)
+        guard task != .invalid else { return finish("ERROR: no handoff time") }
+        let deadline = Date().addingTimeInterval(20)
+        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
+            guard !client.recording || Date() > deadline else { return }
+            if client.recording { finish("ERROR: no stop command from external editor") }
+            timer.invalidate()
+            UIApplication.shared.endBackgroundTask(task)
+        }
+        try? state.session.write(to: docs.appendingPathComponent("session.txt"), atomically: true, encoding: .utf8)
     }
 
     // Exercise the same session transport and insertion checks as the extension.

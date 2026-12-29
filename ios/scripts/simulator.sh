@@ -5,6 +5,9 @@ udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; pri
 app=build/derived/Build/Products/Debug-iphonesimulator/Dictate.app
 id=io.github.craft4ik.dictate
 test -f "$app/PlugIns/DictateKeyboard.appex/DictateKeyboard"
+xcodebuild -project Dictate.xcodeproj -scheme DictateEditorCheck -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/derived \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- build
 xcrun simctl bootstatus "$udid" -b
 trap 'xcrun simctl shutdown "$udid"' EXIT
 xcrun simctl install "$udid" "$app"
@@ -46,7 +49,30 @@ check_voice() {
   fi
   cat "$docs/result.txt"
   xcrun simctl terminate "$udid" "$id"
-  rm "$docs/result.txt" "$docs/sample.wav"
+  rm "$docs/result.txt"
+  if [[ "$expected" == zero ]]; then rm "$docs/sample.wav"; fi
 }
 check_voice sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8 zero
 check_voice sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 похвал
+
+# Relaunch against the installed model. A separate foreground app issues
+# the stop command and must receive one result and replace its selection.
+editor="$id.editorcheck"
+xcrun simctl install "$udid" "${app%/*}/DictateEditorCheck.app"
+reply="$(xcrun simctl get_app_container "$udid" "$editor" data)/Documents/reply.txt"
+xcrun simctl launch "$udid" "$id" --check-voice --editor -model sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 -setup done
+for ((n=0;n<60;n++)); do
+  [[ -s "$docs/session.txt" || -s "$docs/result.txt" ]] && break
+  sleep 1
+done
+if [[ -f "$docs/result.txt" ]]; then cat "$docs/result.txt"; exit 1; fi
+xcrun simctl launch "$udid" "$editor" -expectedSession "$(cat "$docs/session.txt")"
+for ((n=0;n<55;n++)); do
+  [[ -s "$reply" || -s "$docs/result.txt" ]] && break
+  sleep 1
+done
+if [[ -f "$docs/result.txt" ]]; then cat "$docs/result.txt"; exit 1; fi
+cat "$reply"
+grep -iq "^Note: .*похвал.* ·$" "$reply"
+xcrun simctl terminate "$udid" "$editor"
+rm "$docs/session.txt" "$docs/sample.wav" "$reply"

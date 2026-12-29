@@ -85,7 +85,24 @@ targets:
             IsASCIICapable: true
             PrimaryLanguage: en-US
             RequestsOpenAccess: true
+  DictateEditorCheck:
+    type: application
+    platform: iOS
+    sources: [Checks, Shared]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: "$(DICTATE_ID).editorcheck"
+      SUPPORTED_PLATFORMS: iphonesimulator
+      SKIP_INSTALL: YES
+    info:
+      path: build/EditorCheck.plist
+      properties:
+        DictateID: "$(DICTATE_ID)"
+        UILaunchScreen: {}
 schemes:
+  DictateEditorCheck:
+    build:
+      targets:
+        DictateEditorCheck: all
   Dictate:
     build:
       targets:
