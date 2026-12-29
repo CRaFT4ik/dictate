@@ -5,6 +5,9 @@ const labels = {
   pipDisk: ["Недостаточно места для компонентов модели. Освободите место и повторите.", "Free up space to install model components and retry.", "Модель өчен урын бушатыгыз һәм кабатлагыз."],
   pipProxy: ["Не удалось скачать компоненты модели через прокси. Проверьте SOCKS5.", "Could not download model components through the proxy. Check SOCKS5.", "Модельне прокси аша йөкләп булмады. SOCKS5 көйләүләрен тикшерегез."],
   pipCert: ["Не удалось проверить сертификат сервера при загрузке компонентов модели.", "Could not verify the server certificate while downloading model components.", "Модельне йөкләгәндә сервер сертификатын тикшереп булмады."],
+  showLogs: ["Показать логи в Finder", "Show logs in Finder", "Журналны Finder аша күрсәтү"],
+  pipDNS: ["Не удалось найти сервер загрузки. Проверьте DNS или прокси.", "Cannot resolve the download server. Check DNS or proxy settings.", "Йөкләү серверы табылмады. DNS яки проксины тикшерегез."],
+  pipTimeout: ["Сервер загрузки не ответил вовремя. Повторите загрузку или проверьте прокси.", "Download timed out. Retry or check your proxy.", "Йөкләү вакыты чыкты. Кабатлагыз яки проксины тикшерегез."],
   pipNetwork: ["Загрузка компонентов модели прервалась. Проверьте подключение и повторите.", "Model download interrupted. Check your connection and retry.", "Йөкләү өзелде. Челтәрне тикшерегез һәм кабатлагыз."],
   pipPermission: ["Нет доступа к папке установки компонентов модели.", "Cannot write to the model component folder.", "Модель папкасына язып булмый."],
   speechEdit: ["Ещё языки", "More languages", "Башка телләр"],
@@ -180,6 +183,8 @@ const labels = {
 };
 const isMac = navigator.platform.includes("Mac");
 if (isMac) {
+  $("showLogs").hidden = false;
+  $("showLogs").onclick = () => send("showLogs");
   $("compute").querySelector('[value="gpu"]').remove();
   labels.recordHintMac = ["Нажмите на микрофон для записи в историю", "Click the mic to record to history", "Тарихка яздыру өчен микрофонга басыгыз"];
   labels.whisper = ["Мультиязычная модель для CPU.", "Multilingual CPU model.", "CPU өчен күптелле модель."];

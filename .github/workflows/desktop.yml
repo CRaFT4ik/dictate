@@ -81,7 +81,9 @@ jobs:
           "$DICTATE_HOME"/python-*/bin/python3.12 -I -B - "$app/Contents/Resources/worker.py" <<'PY'
           import runpy, sys
           runpy.run_path(sys.argv[1])
+          from dictation import diagnostics
           from dictation.engine import ensure_multilingual_deps
+          diagnostics.start()
           ensure_multilingual_deps()
           import torch, torchaudio, soundfile, omegaconf, sentencepiece
           from transformers import AutoModel
@@ -89,6 +91,7 @@ jobs:
           assert spec.shape[0] == 128 and torch.isfinite(spec).all()
           print("GigaAM dependencies ready:", torch.__version__, torchaudio.__version__)
           PY
+          grep -q "Installed PyTorch" "$HOME/Library/Logs/Dictate/Dictate.log"
           codesign --verify --strict "$app"
       - uses: actions/upload-artifact@v4
         with:

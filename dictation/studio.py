@@ -9,7 +9,7 @@ import threading
 import time
 from collections import deque
 
-from . import app_updates, autostart, catalog, model_updates, network
+from . import app_updates, autostart, catalog, diagnostics, model_updates, network
 from .settings import CONFIG_FILE, DICTATE_HOME, FS, HALLUC_FILE
 
 LIMIT = 100
@@ -112,6 +112,7 @@ def run():
         native_input = desktop.inputs if sys.platform == "darwin" else None
         Session(desktop, commands, native_input=native_input).loop()
     except Exception as exc:
+        diagnostics.failure("Worker", exc)
         emit("fatal", message=str(exc))
         raise
 
@@ -233,12 +234,14 @@ class Session:
         )
 
     def load_status(self, phase):
+        diagnostics.log.info("Model phase=%s", phase)
         self.load_phase = phase
         self.snapshot()
 
     def load(self):
         self.mode, self.message = "loading", ""
         self.model = None
+        diagnostics.log.info("Loading backend=%s proxy=%s", self.config["backend"], bool(self.config["proxy"]))
         self.load_status("checking")
         try:
             with network.model_network(self.config["proxy"]):
@@ -254,7 +257,9 @@ class Session:
             if self.config["compute"] == "gpu" and self.model.device != "cuda":
                 self.message = "fallback"
             self.mode = "ready"
+            diagnostics.log.info("Model ready")
         except Exception as exc:
+            diagnostics.failure("Model load", exc)
             self.mode, self.message = "error", str(exc)
         self.snapshot()
 

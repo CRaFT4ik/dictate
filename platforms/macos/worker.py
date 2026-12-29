@@ -17,7 +17,7 @@ os.environ["PIP_USER"] = "0"
 for key in ("PIP_TARGET", "PIP_PREFIX", "PIP_REQUIRE_VIRTUALENV"):
     os.environ.pop(key, None)
 
-from dictation import studio
+from dictation import diagnostics, studio
 from dictation.macos_runtime import cleanup_runtimes
 
 
@@ -48,9 +48,11 @@ if __name__ == "__main__":
         assert macos_input.polling_shortcut([{"type": "keyboard", "key": "alt"}])
         cleanup_runtimes()
     else:
+        diagnostics.start()
         try:
             allowed = microphone_allowed()
         except Exception as exc:
+            diagnostics.failure("Microphone", exc)
             studio.emit("fatal", message=str(exc))
             raise
         if not allowed:

@@ -604,6 +604,16 @@ select,
 #proxyAddress[aria-invalid="true"] {
   border-color: #b64c38;
 }
+#showLogs {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 0 4px;
+  margin-top: 6px;
+  text-underline-offset: 3px;
+}
+#showLogs:hover, #showLogs:focus-visible {
+  text-decoration: underline;
+}
 #prefs .actions {
   position: sticky;
   bottom: -24px;

@@ -573,6 +573,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         return;
                     }
                     #[cfg(target_os = "macos")]
+                    if cmd["action"] == "showLogs" {
+                        if let Some(home) = std::env::home_dir() {
+                            let path = home.join("Library/Logs/Dictate/Dictate.log");
+                            let mut open = Command::new("/usr/bin/open");
+                            if path.is_file() {
+                                open.arg("-R").arg(path);
+                            } else {
+                                open.arg(home.join("Library/Logs"));
+                            }
+                            if let Err(err) = open.status() {
+                                eprintln!("Could not reveal Dictate log: {err}");
+                            }
+                        }
+                        return;
+                    }
+                    #[cfg(target_os = "macos")]
                     if cmd["action"] == "openMicrophone" {
                         let url = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
                         if let Err(err) = Command::new("/usr/bin/open").arg(url).status() {
