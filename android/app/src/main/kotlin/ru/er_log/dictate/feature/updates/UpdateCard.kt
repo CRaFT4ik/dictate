@@ -7,6 +7,7 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -119,7 +120,7 @@ internal fun UpdateCard(settings: Boolean = false) {
 private fun CheckRow(updates: Updates) {
     val check by updates.check.collectAsStateWithLifecycle(null)
     val checking = check?.state?.isFinished == false
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().animateContentSize(tween(280)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Dictate · Build ${updates.build}", style = MaterialTheme.typography.titleSmall)
             val label = when (check?.state) {

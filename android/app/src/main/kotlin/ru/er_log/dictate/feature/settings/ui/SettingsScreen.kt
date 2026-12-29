@@ -3,10 +3,13 @@ package ru.er_log.dictate.feature.settings.ui
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import ru.er_log.dictate.core.i18n.InterfaceLanguage
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -76,7 +79,8 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
     ) {
         PermissionWarning(status, grant)
         val jobs = rememberModelJobs()
-        ModelShortcut(onModels, downloading = jobs?.values?.any { !it.state.isFinished } == true)
+        ModelShortcut(onModels, downloading = jobs?.values?.any { !it.state.isFinished } == true,
+            modifier = Modifier.animateContentSize(tween(280)))
         DownloadCards(onModels, jobs)
         overlay?.let {
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,

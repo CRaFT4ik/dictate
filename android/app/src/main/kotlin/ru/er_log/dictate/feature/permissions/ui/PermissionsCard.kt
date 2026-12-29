@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -90,7 +91,8 @@ internal fun PermissionWarning(state: PermissionsUiState, grant: (Permission) ->
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.Warning, null, Modifier.size(19.dp), tint = amber)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f).animateContentSize(tween(280)),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(stringResource(permission.title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(permission.detail), color = colors.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium)
