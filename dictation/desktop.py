@@ -11,7 +11,7 @@ import numpy as np
 import sounddevice as sd
 
 from . import engine
-from .catalog import MODELS, BACKENDS, MULTILINGUAL, NAMES, WHISPER, languages, select_language
+from .catalog import MODELS, BACKENDS, MULTILINGUAL, NAMES, WHISPER, languages, select_language, tiny_plan
 from .console import console_focused, show_tray_console
 from .filtering import HallucinationFilter
 from .i18n import UI_LANG, t
@@ -273,6 +273,9 @@ def load_or_setup_config():
             default = select_language(backend, model_name, None)
             if backend == "tinyasr":
                 default = next((code for code in preferences if code in codes), default)
+                if len(tiny_plan(model_name, preferences)) > 1:
+                    # Loading additional packs requires an explicit selection.
+                    codes.append("auto")
             labels = [t("lang_auto") if code == "auto" else f"{NAMES[code]} · {code}" for code in codes]
             selected = _choose_number(labels, codes.index(default)) if len(codes) > 1 else 0
             cfg["speech_language"] = codes[selected]
@@ -283,7 +286,7 @@ def load_or_setup_config():
         json.dump(new_cfg, f, ensure_ascii=False, indent=2)
 
     time.sleep(0.3)
-    return hotkey_cfg, backend, model_name, cfg.get("speech_language")
+    return hotkey_cfg, backend, model_name, cfg.get("speech_language"), cfg.get("speech_languages", [])
 
 
 def _clipboard_snapshot():
@@ -509,17 +512,17 @@ def record_streaming(hotkey_cfg, recognize, halluc_filter):
 # ======================== START =============================
 
 def main(*, remote=False):
-    hotkey_cfg, backend, name, configured = load_or_setup_config()
+    hotkey_cfg, backend, name, configured, preferences = load_or_setup_config()
     speech = select_language(backend, name, configured)
     if backend in ("tinyasr", "multilingual", "whisper"):
         print(t("lang_line", lang=NAMES.get(speech, t("lang_auto"))))
     if remote:
         from .remote import connect
-        recognize = connect(backend, name, speech)
+        recognize = connect(backend, name, speech, preferences)
         halluc_filter = None  # The server already filtered this transcription.
     else:
         halluc_filter = HallucinationFilter(HALLUC_FILE)
-        recognizer = engine.load_model(backend, name, speech=speech, gpu=True if "--gpu" in sys.argv else None)
+        recognizer = engine.load_model(backend, name, speech=speech, speech_languages=preferences, gpu=True if "--gpu" in sys.argv else None)
         recognize = recognizer.recognize
         if backend == "gigaam" and recognizer.device == "cpu" and engine.has_nvidia_gpu():
             print(t("cpu_notice"))

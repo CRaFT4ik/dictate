@@ -11,7 +11,8 @@ const labels = {
   speechNone: ["Ничего не найдено", "No matches", "Берни дә табылмады"],
   speechAll: ["Все модели", "All models", "Барлык модельләр"],
   speechSupported: ["Языки пакета", "Pack languages", "Пакет телләре"],
-  tinyasr: ["TinyASR · INT4. Один пакет для всех указанных языков, один язык на запись.", "TinyASR · INT4. One pack for the listed languages, one language per recording.", "TinyASR · INT4. Күрсәтелгән телләргә бер пакет. Бер язмага бер тел."],
+  tinyasr: ["TinyASR · INT4. Для автоопределения выберите несколько языков.", "TinyASR · INT4. Choose several languages for auto-detection.", "TinyASR · INT4. Автоматик тану өчен берничә тел сайлагыз."],
+  autoPause: ["При смене языка сделайте паузу.", "Pause when switching languages.", "Телне алыштырганда туктап торыгыз."],
   multilingual: ["GigaAM · 21 язык. Нужен PyTorch. Можно определять язык автоматически.", "GigaAM · 21 languages. Requires PyTorch. Supports automatic language detection.", "GigaAM · 21 тел. PyTorch кирәк. Телне автомат рәвештә таный ала."],
   modelStorage: ["Загрузка / на диске", "Download / disk", "Йөкләү / дискта"],
   modelMemory: ["Ориентир по памяти", "Memory estimate", "Хәтер бәяләмәсе"],
@@ -453,7 +454,7 @@ function render() {
   for (const id of ["engine", "shortcut", "settings"]) $(id).disabled = busy || !state.models;
   $("engine").querySelector("span").textContent = model
     ? (model[0] === "tinyasr" ? "TinyASR" : model[2].replace(" (PyTorch)", "").replace(" (ONNX)", " ONNX")) +
-      (c.speech_language && c.speech_language !== "auto" ? " · " + c.speech_language.toUpperCase() : "")
+      (c.speech_language === "auto" ? " · " + t("automatic") : c.speech_language ? " · " + c.speech_language.toUpperCase() : "")
     : t("model");
   $("shortcut").replaceChildren();
   for (const [i, key] of (c.keys || []).entries()) {
@@ -511,12 +512,30 @@ function renderModels(previous, language) {
   }
   renderSpeechCodes(language);
 }
+// Match catalog.tiny_plan so the user sees the complete download before saving.
+function tinyPlan(id) {
+  const models = state.catalog.models;
+  if (state.models[id][0] !== "tinyasr") return null;
+  const codes = speechChoices.filter(code => models[id].codes.includes(code));
+  if (!codes.length) return null;
+  const packs = new Set([id]);
+  for (const code of speechChoices) {
+    if (codes.includes(code)) continue;
+    const owner = Object.keys(models).find(key => state.models[key][0] === "tinyasr" && models[key].codes.includes(code));
+    if (owner) {
+      packs.add(owner);
+      codes.push(code);
+    }
+  }
+  return codes.length > 1 ? { codes, packs: [...packs] } : null;
+}
 function renderSpeechCodes(language) {
   const cat = state.catalog, model = cat.models[$("models").value], select = $("speechCode");
   select.replaceChildren();
-  const supported = model.auto ? ["auto", ...model.codes] : model.codes;
+  const plan = tinyPlan($("models").value);
+  const supported = model.auto || plan ? ["auto", ...model.codes] : model.codes;
   const preferred = speechChoices.find((code) => supported.includes(code));
-  const selected = supported.includes(language) ? language : preferred || supported[0];
+  const selected = supported.includes(language) ? language : plan ? "auto" : preferred || supported[0];
   for (const code of supported) {
     select.add(new Option(code === "auto" ? t("automatic") : cat.names[code], code, false, selected === code));
   }
@@ -527,7 +546,7 @@ function changeSpeech(primaryChanged = false) {
   renderSpeechResults();
   const previous = $("models").value;
   const keep = !primaryChanged || state.catalog.models[previous].codes.includes(speechChoices[0]);
-  renderModels(keep ? previous : null, primaryChanged ? speechChoices[0] : $("speechCode").value);
+  renderModels(keep ? previous : null, tinyPlan(previous) ? "auto" : primaryChanged ? speechChoices[0] : $("speechCode").value);
   syncForm();
   checkSelectedModel();
 }
@@ -603,8 +622,23 @@ function showSpeechInfo() {
   const cat = state.catalog, id = $("models").value, info = cat.models[id];
   const backend = state.models[id][0];
   const summary = $("modelSummary");
-  const cached = deviceSpace.cached?.includes(id);
-  const low = deviceSpace.free && deviceSpace.free < info.disk && !cached;
+  const plan = $("speechCode").value === "auto" && tinyPlan(id);
+  let { size, disk } = info;
+  let cached = deviceSpace.cached?.includes(id);
+  $("modelNote").textContent = t(backend);
+  if (plan) {
+    size += cat.detector[0];
+    disk += cat.detector[1];
+    for (const key of plan.packs.slice(1)) {
+      size += cat.models[key].size - cat.vad[0];
+      disk += cat.models[key].disk - cat.vad[1];
+    }
+    cached = deviceSpace.detector && plan.packs.every(key => deviceSpace.cached?.includes(key));
+    const names = plan.codes.map(code => cat.names[code]).join(", ");
+    const packs = plan.packs.map(key => state.models[key][1].toUpperCase()).join(" + ");
+    $("modelNote").textContent = names + ". " + t("autoPause") + " " + packs + " · " + sizeLabel(size);
+  }
+  const low = deviceSpace.free && deviceSpace.free < disk && !cached;
   const budget = info.reserve && deviceSpace.ram && deviceSpace.ram / info.reserve;
   const heavy = budget && budget < 1.5;
   summary.dataset.warning = String(!!(low || heavy));
@@ -612,7 +646,7 @@ function showSpeechInfo() {
   if (cached) summary.textContent += " · " + t("modelCached");
   const specs = $("modelSpecs");
   specs.replaceChildren();
-  element(specs, "div", t("modelStorage") + " · " + sizeLabel(info.size) + " / " + sizeLabel(info.disk));
+  element(specs, "div", t("modelStorage") + " · " + sizeLabel(size) + " / " + sizeLabel(disk));
   if (info.reserve) element(specs, "div", t("modelMemory") + " · ≈ " + sizeLabel(info.reserve));
   element(specs, "div", t("speechSupported") + " · " + info.codes.length);
   const supported = $("modelLanguages");
@@ -685,7 +719,6 @@ function showAccessNotice() {
 function syncForm() {
   $("compute").disabled = isMac || ["sherpa", "tinyasr"].includes(state.models[$("models").value][0]);
   if ($("compute").disabled) $("compute").value = "cpu";
-  $("modelNote").textContent = t(state.models[$("models").value][0]);
   showSpeechInfo();
   showAccessNotice();
   $("privacy").textContent = t($("keep").checked ? "privacy" : "forget");
@@ -1027,7 +1060,9 @@ if (isMac) {
   }, 1500);
 }
 window.receive = (data) => {
-  if (data.event === "modelResources") {
+  if (data.event === "detected") {
+    if (state.mode === "recording") $("engine").querySelector("span").textContent = "TinyASR · " + data.code.toUpperCase();
+  } else if (data.event === "modelResources") {
     deviceSpace = data;
     if ($("prefs").open) showSpeechInfo();
   } else if (data.event === "appUpdate") {

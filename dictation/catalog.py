@@ -1,6 +1,6 @@
 """Stable model keys, independent of display language and speech preferences."""
 from .settings import LANGUAGE
-from .speech_packs import PACKS, VAD, WHISPER, NAMES, SEARCH
+from .speech_packs import PACKS, LID, VAD, WHISPER, NAMES, SEARCH
 
 MULTILINGUAL = ("ru", "en", "kk", "ky", "uz", "be", "fr", "es", "ba", "ka", "hy",
                 "ro", "tk", "az", "tg", "de", "it", "nl", "pl", "pt", "tt")
@@ -27,7 +27,7 @@ def languages(backend, name):
 
 def select_language(backend, name, requested):
     codes = languages(backend, name)
-    if requested == "auto" and backend in ("whisper", "multilingual"):
+    if requested == "auto" and backend in ("whisper", "multilingual", "tinyasr"):
         return requested
     if requested in codes:
         return requested
@@ -36,6 +36,19 @@ def select_language(backend, name, requested):
     if backend == "multilingual" or (backend == "whisper" and not LANGUAGE):
         return "auto"
     return LANGUAGE if LANGUAGE in codes else codes[0]
+
+
+def tiny_plan(pack, preferences):
+    """Match the selected pack first, then reuse packs in catalog order."""
+    routes = {code: pack for code in preferences if code in PACKS[pack][4]}
+    if not routes:
+        return {}
+    for code in preferences:
+        if code not in routes:
+            owner = next((name for name, spec in PACKS.items() if code in spec[4]), None)
+            if owner:
+                routes[code] = owner
+    return routes
 
 
 def describe(models):
@@ -50,7 +63,7 @@ def describe(models):
         reserve = {"tinyasr": 192 * 1024**2, "multilingual": 5 * 1024**3}.get(backend)
         result[key] = dict(codes=languages(backend, name), size=size, disk=disk, reserve=reserve,
                            auto=backend in ("whisper", "multilingual"))
-    return dict(models=result, names=NAMES, search=SEARCH, default=LANGUAGE or "auto")
+    return dict(models=result, detector=LID[:2], vad=VAD[:2], names=NAMES, search=SEARCH, default=LANGUAGE or "auto")
 
 
 def available_memory():
@@ -122,4 +135,4 @@ def resources():
             if any(all((folder / f).is_file() for f in files) for folder in folders):
                 cached.append(key)
                 break
-    return dict(ram=available_memory(), free=free, cached=cached)
+    return dict(ram=available_memory(), free=free, cached=cached, detector=present("tinylid.bin", LID[1]))

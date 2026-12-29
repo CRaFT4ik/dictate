@@ -27,8 +27,15 @@ def test_mobile_and_desktop_use_the_same_verified_packs():
             assert catalog.select_language("tinyasr", pack, code) == code
     with pytest.raises(ValueError):
         catalog.select_language("tinyasr", "tt-ba", "ru")
+    assert catalog.select_language("tinyasr", "en-ru-uk", "auto") == "auto"
+
+
+def test_auto_uses_only_selected_languages_and_reuses_the_selected_pack():
+    plan = catalog.tiny_plan("en-ru-uk", ["tt", "ru", "en", "unknown", "ru"])
+    assert list(plan.items()) == [("ru", "en-ru-uk"), ("en", "en-ru-uk"), ("tt", "tt-ba")]
+    assert not catalog.tiny_plan("en-ru-uk", ["tt", "ba"])
     with pytest.raises(ValueError):
-        catalog.select_language("tinyasr", "en-ru-uk", "auto")
+        tinyasr.TinyASR("en-ru-uk/auto", pytest.fail, ["ru"])
 
 
 def test_tiny_pack_is_reusable_offline_and_bad_download_cannot_replace_it(tmp_path, monkeypatch):

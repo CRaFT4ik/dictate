@@ -313,13 +313,13 @@ def _ensure_torch_flavor(want_cuda):
     sys.exit(0)
 
 
-def load_model(backend, model_name, *, gpu=None, speech=None, status=lambda phase: None):
+def load_model(backend, model_name, *, gpu=None, speech=None, speech_languages=(), status=lambda phase: None):
     """Installs the right deps for the chosen device and falls back to CPU."""
     from .catalog import select_language
     speech = select_language(backend, model_name, speech)
     if backend == "tinyasr":
         from .tinyasr import TinyASR
-        return Recognizer(backend, "cpu", TinyASR(model_name + "/" + speech, status), speech)
+        return Recognizer(backend, "cpu", TinyASR(model_name + "/" + speech, status, speech_languages), speech)
     device = "cuda" if _gpu_for(backend, gpu) else "cpu"
 
     if backend == "sherpa":

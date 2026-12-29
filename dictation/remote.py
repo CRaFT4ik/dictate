@@ -10,7 +10,7 @@ from .settings import ROOT
 from .i18n import t
 
 
-def connect(backend, model_name, speech=None):
+def connect(backend, model_name, speech=None, preferences=()):
     ensure_deps([("requests", "requests")], "client")
     import requests
     from wav_utils import encode_wav
@@ -28,6 +28,12 @@ def connect(backend, model_name, speech=None):
                     raise RuntimeError("The running server uses a different model. Restart server.py.")
                 if speech and "language" in health and health["language"] != speech:
                     raise RuntimeError(t("server_language", actual=health["language"], wanted=speech))
+                if backend == "tinyasr" and speech == "auto":
+                    from .catalog import tiny_plan
+                    wanted = list(tiny_plan(model_name, preferences))
+                    if health.get("languages") != wanted:
+                        raise RuntimeError(t("server_language", actual=", ".join(health.get("languages", [])),
+                                             wanted=", ".join(wanted)))
                 break
         except requests.ConnectionError:
             if process is None:

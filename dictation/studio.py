@@ -180,6 +180,9 @@ class Session:
         self.blocks = []
         self.lead = deque(maxlen=LEAD_BLOCKS)
         self.input_lock = threading.Lock()
+        self.detection = None
+        self.detected = queue.SimpleQueue()
+        self.next_detection = 0
         self.tail_done = threading.Event()
         self.tail_target = None
         self.recent_peaks = deque(maxlen=BLOCKS_PER_SECOND)
@@ -244,6 +247,8 @@ class Session:
                     self.config["model_name"],
                     gpu={"auto": None, "cpu": False, "gpu": True}[self.config["compute"]],
                     status=self.load_status,
+                    **({"speech_languages": self.config.get("speech_languages", [])}
+                       if self.config.get("backend") == "tinyasr" and self.config.get("speech_language") == "auto" else {}),
                     **({"speech": self.config["speech_language"]} if self.config.get("speech_language") else {}),
                 )
             if self.config["compute"] == "gpu" and self.model.device != "cuda":
@@ -284,6 +289,10 @@ class Session:
             self.config["compute"],
             self.config.get("speech_language"),
         )
+        if backend == "tinyasr" and speech == "auto":
+            if len(catalog.tiny_plan(name, languages)) < 2:
+                raise ValueError("Invalid automatic language selection")
+            changed |= self.config.get("speech_languages") != languages
         self.end_test(discard=True)
         self.close_input()
         self.warm_failed = False
@@ -584,6 +593,8 @@ class Session:
             return
         self.stop_audio()
         self.by_key = hotkey
+        self.detected = queue.SimpleQueue()
+        self.next_detection = 2 * BLOCKS_PER_SECOND
         self.started = int(time.time() * 1000)
         if self.buffering and self.stream.active:
             with self.input_lock:
@@ -605,6 +616,43 @@ class Session:
         self.mode, self.message = "recording", ""
         self.snapshot()
 
+    def samples(self, blocks, rate):
+        np = self.d.np
+        audio = np.concatenate(blocks)
+        if rate != FS:
+            # Average native 48 kHz samples in groups of three before decimation.
+            if rate % FS == 0:
+                audio = audio.reshape(-1, rate // FS).mean(axis=1)
+            else:
+                audio = np.interp(
+                    np.arange(round(len(audio) * FS / rate))
+                    * rate
+                    / FS,
+                    np.arange(len(audio)),
+                    audio,
+                ).astype(np.float32)
+        return audio
+
+    def preview_language(self):
+        if self.config.get("backend") != "tinyasr" or self.config.get("speech_language") != "auto":
+            return
+        while not self.detected.empty():
+            code = self.detected.get_nowait()
+            if code:
+                emit("detected", code=code)
+        if len(self.blocks) < self.next_detection or (self.detection and self.detection.is_alive()):
+            return
+        # A take owns its result queue. Late results never reach another take.
+        self.next_detection = len(self.blocks) + BLOCKS_PER_SECOND
+        blocks = self.blocks[-8 * BLOCKS_PER_SECOND:]
+        results, rate, decoder = self.detected, self.rate, self.model.model
+
+        def detect():
+            results.put(decoder.detect(self.samples(blocks, rate)))
+
+        self.detection = threading.Thread(target=detect, daemon=True)
+        self.detection.start()
+
     def finish(self, cancel=False):
         # On macOS, the AppKit event loop captures the frontmost app on
         # entry to processing. The worker has no AppKit run loop.
@@ -625,21 +673,7 @@ class Session:
             if len(blocks) < MIN_BLOCKS:
                 self.message = "short"
             else:
-                np = self.d.np
-                audio = np.concatenate(blocks)
-                if self.rate != FS:
-                    # Average native 48 kHz samples in groups of three before decimation.
-                    if self.rate % FS == 0:
-                        audio = audio.reshape(-1, self.rate // FS).mean(axis=1)
-                    else:
-                        audio = np.interp(
-                            np.arange(round(len(audio) * FS / self.rate))
-                            * self.rate
-                            / FS,
-                            np.arange(len(audio)),
-                            audio,
-                        ).astype(np.float32)
-                self.transcribe(audio, target)
+                self.transcribe(self.samples(blocks, self.rate), target)
         self.mode = "ready"
         self.snapshot()
 
@@ -805,6 +839,8 @@ class Session:
                 emit("level", peak=self.levels.get_nowait())
             if (self.by_key and not pressed) or len(self.blocks) >= MAX_BLOCKS:
                 self.finish()
+            else:
+                self.preview_language()
         elif pressed and not self.held:
             self.held = True
             self.start(True)
