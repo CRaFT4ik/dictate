@@ -38,6 +38,12 @@ if ! command -v cargo >/dev/null; then
             ./rustup-init -y --no-modify-path --default-toolchain none
         )
     fi
+    # The standalone ASR build runs before Cargo enters ui/. Set the
+    # default only inside Dictate's private toolchain cache.
+    if ! rustc --version >/dev/null 2>&1; then
+        rustup set profile minimal
+        rustup default stable
+    fi
 fi
 
 # Cargo reads ui/rust-toolchain.toml when build.py runs it in ui/.
