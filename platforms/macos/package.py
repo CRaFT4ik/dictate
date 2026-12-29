@@ -12,15 +12,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def prepare_interpreter(stage):
+    # Reuse uv's relocatable CPython even when build.py runs under another
+    # Python (e.g. actions/setup-python). Never install packages into its base.
+    found = subprocess.run(
+        ["uv", "python", "find", "--system", "--managed-python", "--no-project", "cpython@3.12"],
+        capture_output=True, text=True,
+    )
+    if found.returncode:
+        # A clean CI runner has no managed interpreter. Keep the download
+        # inside the same disposable system temp directory as the runtime.
+        installs = stage / "interpreters"
+        subprocess.run(["uv", "python", "install", "3.12", "--no-bin",
+                        "--install-dir", installs], check=True)
+        python = next(installs.glob("cpython-3.12.*/bin/python3.12"))
+        (python.parents[1] / "lib/python3.12/EXTERNALLY-MANAGED").unlink(missing_ok=True)
+        return python
+    source = Path(found.stdout.strip()).resolve().parents[1]
+    prefix = stage / "python"
+    python = prefix / "bin/python3.12"
+    python.parent.mkdir(parents=True)
+    shutil.copy2(source / "BUILD", prefix / "BUILD")
+    shutil.copy2(source / "bin/python3.12", python)
+    for folder in ("include", "lib", "share"):
+        shutil.copytree(source / folder, prefix / folder, symlinks=True,
+                        ignore=shutil.ignore_patterns("site-packages", "__pycache__", "EXTERNALLY-MANAGED"))
+    (prefix / "lib/python3.12/site-packages").mkdir()
+    return python
+
+
 def runtime(resources, stage):
-    # Package the interpreter separately so pip can add model dependencies
-    # without modifying the signed application or the user's system Python.
-    installs = stage / "interpreters"
-    subprocess.run(["uv", "python", "install", "3.12", "--no-bin",
-                    "--install-dir", installs], check=True)
-    python = next(installs.glob("cpython-*/bin/python3.12"))
-    prefix = python.parents[1].resolve()
-    (prefix / "lib/python3.12/EXTERNALLY-MANAGED").unlink(missing_ok=True)
+    python = prepare_interpreter(stage)
+    prefix = python.parents[1]
     subprocess.run(["uv", "pip", "install", "--python", python, "--no-cache",
                     "pip", "certifi", "requests[socks]", "socksio",
                     "numpy", "sounddevice", "copykitten", "pyobjc-framework-Cocoa",
@@ -43,7 +66,7 @@ def icon(resources, stage):
             output = icons / f"icon_{size}x{size}{suffix}.png"
             pixels = str(size * scale)
             subprocess.run(["sips", "-s", "format", "png", "-z", pixels, pixels,
-                            source, "--out", output], check=True)
+                            source, "--out", output], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(["iconutil", "-c", "icns", icons,
                     "-o", resources / "Dictate.icns"], check=True)
 
@@ -74,7 +97,10 @@ def build_app(binary, dist):
         for module in (ROOT / "dictation").glob("*.py"):
             shutil.copy2(module, resources / "dictation")
         icon(resources, stage)
-        runtime(resources, stage)
+        # Keep interpreter links and package installation on the Mac's
+        # temporary filesystem, even if the checkout is on a shared volume.
+        with tempfile.TemporaryDirectory(prefix="dictate-python-") as scratch:
+            runtime(resources, Path(scratch))
         identity = os.getenv("DICTATE_SIGN_IDENTITY") or "-"
         library = resources / "dictation/libdictate_asr.dylib"
         shutil.copy2(ROOT / "dictation" / library.name, library)
