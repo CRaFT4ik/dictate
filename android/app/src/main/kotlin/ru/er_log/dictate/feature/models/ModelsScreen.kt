@@ -65,7 +65,7 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
         Capacity.Tight to stringResource(R.string.capacity_tight),
         Capacity.Fits to stringResource(R.string.capacity_fits),
         Capacity.Unknown to stringResource(R.string.capacity_unknown)),
-        stringResource(R.string.capacity_plan), stringResource(R.string.capacity_ram), stringResource(R.string.capacity_no_ram))
+        stringResource(R.string.capacity_plan), stringResource(R.string.capacity_ram), stringResource(R.string.capacity_processing))
     var requested by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
     var pendingCode by rememberSaveable { mutableStateOf("") }
     fun download(model: SpeechModel, code: String) {

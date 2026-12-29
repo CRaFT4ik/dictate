@@ -80,7 +80,7 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     func download(_ asset: ModelAsset) {
         guard !isBusy(asset.id), !installed.contains(asset.id) else { return }
         if let available = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage, available < asset.bytes + asset.disk {
+            .volumeAvailableCapacityForImportantUsage, available < asset.installBytes {
             client.installation(id: asset.id, path: nil, percent: -1, failure: "model_storage")
             return
         }

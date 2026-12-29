@@ -41,6 +41,7 @@ class ModelAsset internal constructor(model: SpeechModel) {
     val sha256 = model.sha256
     val bytes = model.archiveBytes
     val disk = model.diskBytes
+    val installBytes = model.installBytes
     val language = model.language
 }
 

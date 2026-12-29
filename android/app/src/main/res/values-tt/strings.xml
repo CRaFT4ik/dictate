@@ -105,7 +105,7 @@
     <string name="capacity_tight">Буш хәтер аз</string>
     <string name="capacity_fits">Хәтер җитәрлек дип көтелә</string>
     <string name="capacity_unknown">Модель ресурслары</string>
-    <string name="capacity_plan">Йөкләү %1$s · Урнаштыру өчен %2$s кирәк</string>
-    <string name="capacity_ram">Кушымтадан тыш ≈ 192 МиБ хәтер кирәк. Linux ARM64 сынаулары буенча бәяләмә.</string>
-    <string name="capacity_no_ram">Бу җайланмада хәтер чыгымы әлегә үлчәнмәгән.</string>
+    <string name="capacity_plan">Урнаштыру өчен · %1$s</string>
+    <string name="capacity_ram">Өстәмә оператив хәтер · ≈ %1$s МиБ</string>
+    <string name="capacity_processing">Җайланмада · CPU</string>
 </resources>

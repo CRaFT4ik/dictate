@@ -105,7 +105,7 @@
     <string name="capacity_tight">Мало запаса памяти</string>
     <string name="capacity_fits">По оценке, памяти достаточно</string>
     <string name="capacity_unknown">Ресурсы модели</string>
-    <string name="capacity_plan">Скачать %1$s · Для установки нужно %2$s</string>
-    <string name="capacity_ram">Запас памяти · ≈ 192 МиБ сверх приложения. Оценка по тестам Linux ARM64.</string>
-    <string name="capacity_no_ram">Пик расхода памяти на этом устройстве пока не измерен.</string>
+    <string name="capacity_plan">Для установки · %1$s</string>
+    <string name="capacity_ram">Оперативная память · ≈ %1$s МиБ</string>
+    <string name="capacity_processing">На устройстве · CPU</string>
 </resources>

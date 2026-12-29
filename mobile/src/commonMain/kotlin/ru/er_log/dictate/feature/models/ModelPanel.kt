@@ -5,6 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -96,18 +97,20 @@ fun ModelPanel(
             var expanded by rememberSaveable { mutableStateOf(false) }
             val capacity = model.capacity(space, installed, active)
             val warning = capacity in listOf(Capacity.Memory, Capacity.Disk, Capacity.Tight)
-            Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp)) {
+            Column(Modifier.fillMaxWidth().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { expanded = !expanded }.padding(vertical = 6.dp)) {
                 Text(diskLabel, style = MaterialTheme.typography.bodySmall)
                 Text(resources.status.getValue(capacity) + if (expanded) "  −" else "  +",
                     color = if (warning) colors.error else colors.primary, style = MaterialTheme.typography.labelLarge)
                 AnimatedVisibility(expanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!installed) Text(resources.plan
-                            .replace("%1\$s", mb(model.archiveBytes))
-                            .replace("%2\$s", mb(model.archiveBytes + model.diskBytes + 8_000_000)),
+                        if (!installed) Text(resources.plan.replace("%1\$s", mb(model.installBytes)),
                             style = MaterialTheme.typography.bodySmall)
-                        Text(if (model.tinyPack != null) resources.ram else resources.unknown,
+                        if (model.tinyPack != null) Text(resources.ram.replace("%1\$s", TINY_RAM_MIB.toString()),
                             style = MaterialTheme.typography.bodySmall)
+                        Text(resources.processing, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -133,6 +136,6 @@ fun ModelPanel(
     }
 }
 
-class ResourceLabels(val status: Map<Capacity, String>, val plan: String, val ram: String, val unknown: String)
+class ResourceLabels(val status: Map<Capacity, String>, val plan: String, val ram: String, val processing: String)
 
 private fun mb(bytes: Long) = "${(bytes + 999_999) / 1_000_000} MB"

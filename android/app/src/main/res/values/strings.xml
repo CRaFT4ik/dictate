@@ -108,7 +108,7 @@
     <string name="capacity_tight">Limited memory available</string>
     <string name="capacity_fits">Enough memory expected</string>
     <string name="capacity_unknown">Model resources</string>
-    <string name="capacity_plan">Download %1$s · Install with %2$s free</string>
-    <string name="capacity_ram">Memory budget · ≈ 192 MiB extra. Estimate based on Linux ARM64 tests.</string>
-    <string name="capacity_no_ram">Peak memory use has not been measured on this device.</string>
+    <string name="capacity_plan">Free space to install · %1$s</string>
+    <string name="capacity_ram">Additional RAM · ≈ %1$s MiB</string>
+    <string name="capacity_processing">On device · CPU</string>
 </resources>

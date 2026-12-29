@@ -91,7 +91,7 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
         val code = inputData.getString("language")?.takeIf { it in model.codes } ?: model.codes.first()
         try {
             dir.deleteRecursively()
-            if (store.root.usableSpace < model.archiveBytes + model.diskBytes + 8_000_000) {
+            if (store.root.usableSpace < model.installBytes) {
                 return@withContext failure("storage")
             }
             check(dir.mkdirs())
