@@ -12,6 +12,12 @@ enum SimulatorCheck {
     private static let externalEditor = ProcessInfo.processInfo.arguments.contains("--editor")
 
     static func run(_ client: MobileClient, models: Models) {
+        guard InterfaceLocale.text("interface_language", language: "tt") == "Кушымта теле",
+              InterfaceLocale.text("interface_language", language: "en") == "App language",
+              InterfaceLocale.text("interface_language", language: "ru") == "Язык интерфейса",
+              InterfaceLocale.text("interface_language", language: "") == tr("interface_language") else {
+            return finish("ERROR: language resources are missing or incorrectly resolved")
+        }
         if externalEditor { return transcribe(client) }
         let id = UserDefaults.standard.string(forKey: "model")!
         let asset = client.assets.first { $0.id == id }!

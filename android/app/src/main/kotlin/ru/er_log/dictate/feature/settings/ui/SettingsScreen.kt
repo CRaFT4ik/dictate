@@ -1,5 +1,8 @@
 package ru.er_log.dictate.feature.settings.ui
 
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import ru.er_log.dictate.core.i18n.InterfaceLanguage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -46,12 +49,17 @@ fun SettingsScreen(onModels: () -> Unit, viewModel: SettingsViewModel = koinView
             settingsVibrateOnRecord = stringResource(R.string.settings_vibrate_on_record),
             shareLog = stringResource(R.string.share_log),
             logExplain = stringResource(R.string.log_explain),
+            language = stringResource(R.string.interface_language),
+            systemLanguage = stringResource(R.string.system_language),
+            cancel = stringResource(R.string.model_cancel),
         ),
         onBack = onBack,
         clipboard = clipboard,
         setClipboardOnPaste = viewModel::setClipboardOnPaste,
         vibrate = vibrate,
         setVibrateOnRecord = viewModel::setVibrateOnRecord,
+        language = InterfaceLanguage.from(AppCompatDelegate.getApplicationLocales()[0]?.language),
+        setLanguage = { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it.tag)) },
         shareLog = { scope.launch { Journal.share(context) } },
         updates = { UpdateCard(settings = true) },
     ) {

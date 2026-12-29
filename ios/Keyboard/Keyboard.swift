@@ -40,7 +40,6 @@ final class Keyboard: UIInputViewController {
         hint.adjustsFontSizeToFitWidth = true
         hint.minimumScaleFactor = 0.7
         close.setImage(UIImage(systemName: "xmark.circle"), for: .normal)
-        close.accessibilityLabel = tr("recording_cancel")
         close.addTarget(self, action: #selector(closeSession), for: .touchUpInside)
         mic.tintColor = UIColor(red: 0.06, green: 0.2, blue: 0.18, alpha: 1)
         mic.addTarget(self, action: #selector(down), for: .touchDown)
@@ -64,6 +63,7 @@ final class Keyboard: UIInputViewController {
         super.viewWillAppear(animated)
         let store = hasFullAccess ? Session.store : nil
         store?.set(true, forKey: "keyboardReady")
+        close.accessibilityLabel = tr("recording_cancel")
         toggle = store?.string(forKey: "overlay_toggle") != "false"
         size.constant = CGFloat(Int(store?.string(forKey: "size") ?? "") ?? 56)
         mic.layer.cornerRadius = size.constant / 2

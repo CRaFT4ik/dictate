@@ -2,7 +2,16 @@ package ru.er_log.dictate.core.prefs
 
 import android.content.Context
 import androidx.datastore.preferences.core.intPreferencesKey
-import kotlinx.coroutines.flow.distinctUntilChanged
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import ru.er_log.dictate.core.diagnostics.Journal
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -43,7 +52,7 @@ public class SettingsStore(private val context: Context) {
         dataStore.edit { prefs -> prefs[KEY_VIBRATE_ON_RECORD] = value }
     }
 
-    val overlay = dataStore.data.map { prefs ->
+    private val savedOverlay = dataStore.data.map { prefs ->
         val defaults = OverlayPreferences()
         OverlayPreferences(
             prefs[TAP] ?: defaults.tapToToggle,
@@ -51,14 +60,40 @@ public class SettingsStore(private val context: Context) {
             (prefs[TRANSPARENCY] ?: defaults.transparency).coerceIn(0, OverlayPreferences.MAX_TRANSPARENCY),
             prefs[KEYBOARD_ONLY] ?: defaults.keyboardOnly,
         )
-    }.distinctUntilChanged()
+    }
 
-    suspend fun setOverlay(value: OverlayPreferences) {
-        dataStore.edit {
-            it[TAP] = value.tapToToggle
-            it[KEYBOARD_ONLY] = value.keyboardOnly
-            it[SIZE] = value.sizeDp
-            it[TRANSPARENCY] = value.transparency
+    // Settings and the overlay service must see the same choice immediately.
+    // The writer belongs to the application singleton so navigating away or
+    // changing the app language cannot cancel the final DataStore edit.
+    private val current = MutableStateFlow<OverlayPreferences?>(null)
+    val overlayState = current.asStateFlow()
+    val overlay = overlayState.filterNotNull()
+
+    fun setOverlay(value: OverlayPreferences) { current.value = value }
+
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            var saved = try { savedOverlay.first() } catch (e: IOException) {
+                Journal.event("Overlay preferences read failed", e)
+                OverlayPreferences()
+            }
+            current.compareAndSet(null, saved)
+            // StateFlow conflates slider updates while a write is in flight.
+            overlay.collect { value ->
+                if (value == saved) return@collect
+                try {
+                    dataStore.edit {
+                        it[TAP] = value.tapToToggle
+                        it[KEYBOARD_ONLY] = value.keyboardOnly
+                        it[SIZE] = value.sizeDp
+                        it[TRANSPARENCY] = value.transparency
+                    }
+                    saved = value
+                } catch (e: IOException) {
+                    Journal.event("Overlay preferences write failed", e)
+                    current.compareAndSet(value, saved)
+                }
+            }
         }
     }
 

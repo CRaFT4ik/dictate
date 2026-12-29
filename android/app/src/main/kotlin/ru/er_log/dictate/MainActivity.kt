@@ -21,7 +21,7 @@ import ru.er_log.dictate.core.tile.OverlayTileService
 import androidx.compose.runtime.*
 import ru.er_log.dictate.core.models.MODEL_SCREEN
 import ru.er_log.dictate.feature.models.ModelsScreen
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.view.WindowCompat
@@ -30,7 +30,7 @@ import ru.er_log.dictate.core.theme.DictateTheme
 import ru.er_log.dictate.feature.home.ui.HomeScreen
 import ru.er_log.dictate.feature.settings.ui.SettingsScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private var enableOverlay = false
     private var showModels by mutableStateOf(false)

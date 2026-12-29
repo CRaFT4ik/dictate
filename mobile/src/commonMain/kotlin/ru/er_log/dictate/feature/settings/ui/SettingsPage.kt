@@ -1,5 +1,6 @@
 package ru.er_log.dictate.feature.settings.ui
 
+import ru.er_log.dictate.core.i18n.InterfaceLanguage
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,9 @@ data class SettingsLabels(
     val settingsVibrateOnRecord: String,
     val shareLog: String,
     val logExplain: String,
+    val language: String,
+    val systemLanguage: String,
+    val cancel: String,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,6 +38,8 @@ fun SettingsPage(
     setClipboardOnPaste: (Boolean) -> Unit,
     vibrate: Boolean,
     setVibrateOnRecord: (Boolean) -> Unit,
+    language: InterfaceLanguage,
+    setLanguage: (InterfaceLanguage) -> Unit,
     shareLog: () -> Unit,
     updates: @Composable () -> Unit,
     platformControls: @Composable () -> Unit,
@@ -51,6 +57,8 @@ fun SettingsPage(
             Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainer,
                 border = BorderStroke(1.dp, colors.outlineVariant)) {
                 Column {
+                    LanguagePreference(labels, language, setLanguage)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     Preference(labels.settingsClipboardOnPaste, clipboard,
                         setClipboardOnPaste, labels.settingsClipboardOnPasteDesc)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))

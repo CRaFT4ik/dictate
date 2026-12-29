@@ -27,15 +27,15 @@ internal class InputTarget(val window: Int, val node: Int?, val session: InputSe
 
 internal data class Editor(val target: InputTarget?, val keyboardVisible: Boolean)
 
-// A missing node with an open keyboard is inconclusive while an editor is
-// rebuilding. It must not turn into a valid recording or insertion target.
+// Focus may briefly be unresolved even without a keyboard window.
+// The visual grace period never grants a recording or insertion target.
 internal enum class OverlayState(val visible: Boolean, val settleMs: Long) {
-    BLOCKED(false, 0), REBUILDING(false, 280), CLOSING(false, 80), READY(true, 240)
+    BLOCKED(false, 0), REBUILDING(false, 360), CLOSING(false, 80), READY(true, 240)
 }
 
 internal fun overlayState(editor: Editor?, keyboardOnly: Boolean): OverlayState = when {
     editor == null -> OverlayState.BLOCKED
-    editor.target == null -> OverlayState.REBUILDING
     keyboardOnly && !editor.keyboardVisible -> OverlayState.CLOSING
+    editor.target == null -> OverlayState.REBUILDING
     else -> OverlayState.READY
 }

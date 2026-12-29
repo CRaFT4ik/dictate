@@ -39,6 +39,7 @@ struct Statistics {
     func week() -> [Day] {
         let totals = load()
         let formatter = DateFormatter()
+        formatter.locale = InterfaceLocale.current
         formatter.setLocalizedDateFormatFromTemplate("EEE")
         return dates.map { date in
             let bucket = totals[dateKey(date)] ?? Bucket()

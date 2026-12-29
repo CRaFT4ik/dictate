@@ -27,7 +27,7 @@ During setup, grant microphone access and download FastConformer for English or 
 
 By default the button appears in a focused text field when the on-screen keyboard is open. For a physical keyboard, turn off **Only with the keyboard open** in Settings. Password fields are always excluded. Tap once to record and again to insert. Leaving the field cancels recording. In Settings, you can switch to press-and-hold and adjust the button’s size and transparency.
 
-The interface is available in English, Russian and Tatar. On Android 13 and later, choose the language in system Settings → Apps → Dictate → Language.
+Select English, Russian, Tatar or System default in Dictate settings. On Android 13 and later, this also updates the Android app language.
 
 ## iPhone and iPad
 

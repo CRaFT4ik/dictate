@@ -65,7 +65,7 @@ Press ⌘, to choose a model. Recognition runs on CPU. The yellow button hides t
 
 ### Android 8.0+
 
-Dictate supports English, Russian and Tatar. On Android 13 or later, choose Settings → Apps → Dictate → Language. Earlier versions follow the device language. On desktop, select the interface language in Dictate settings. This choice is independent of the speech model.
+Select English, Russian, Tatar or System default in Dictate settings. On Android 13 and later, this also updates the Android app language. The speech model is independent of the interface language.
 
 Enable the Dictate accessibility service to detect the focused editor and insert text. The floating button appears only in editable, non-password fields. By default, closing the on-screen keyboard hides the button and finishes dictation in the same field. For a physical keyboard, uncheck “Only with the keyboard open” in Settings. Leaving the field during recording cancels capture. Tap the floating button to record and tap again to finish. Uncheck “Tap to start and stop” to use press-and-hold. Adjust size and transparency in the same card. You can record and copy text in Dictate without Accessibility.
 

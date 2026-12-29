@@ -91,4 +91,6 @@
     <string name="up_to_date">Установлена последняя версия</string>
     <string name="checking_update">Проверяем…</string>
     <string name="check_updates">Проверить обновления</string>
+    <string name="interface_language">Язык интерфейса</string>
+    <string name="system_language">Как в системе</string>
 </resources>

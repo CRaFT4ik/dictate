@@ -22,6 +22,8 @@ class EditorTest {
         assertEquals(OverlayState.READY, overlayState(retained, false))
         assertEquals(OverlayState.READY, overlayState(Editor(field, true), true))
         assertEquals(OverlayState.REBUILDING, overlayState(Editor(null, true), true))
+        assertEquals(OverlayState.REBUILDING, overlayState(Editor(null, false), false))
+        assertEquals(OverlayState.CLOSING, overlayState(Editor(null, false), true))
         assertEquals(OverlayState.BLOCKED, overlayState(null, false))
     }
 

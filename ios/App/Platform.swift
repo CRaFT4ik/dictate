@@ -69,11 +69,14 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
                        reduced: UIAccessibility.isReduceMotionEnabled, stats: stats.week())
     }
 
-    func localized(key: String) -> String { tr(key) }
+    func localized(key: String, language: String) -> String {
+        InterfaceLocale.text(key, language: language)
+    }
     func preference(key: String) -> String? { defaults.string(forKey: key) }
     func save(key: String, value: String) {
         defaults.set(value, forKey: key)
-        if ["overlay_toggle", "size", "transparency"].contains(key) { Session.store?.set(value, forKey: key) }
+        if key == "interfaceLanguage" { refresh() }
+        if ["overlay_toggle", "size", "transparency", "interfaceLanguage"].contains(key) { Session.store?.set(value, forKey: key) }
     }
 
     func requestMicrophone() {
@@ -87,8 +90,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         recorder.finish(text)
     }
     func timeLabel(epochMillis: Int64) -> String {
-        DateFormatter.localizedString(from: Date(timeIntervalSince1970: Double(epochMillis) / 1000),
-                                     dateStyle: .none, timeStyle: .short)
+        let formatter = DateFormatter()
+        formatter.locale = InterfaceLocale.current
+        formatter.timeStyle = .short
+        return formatter.string(from: Date(timeIntervalSince1970: Double(epochMillis) / 1000))
     }
     func writeClipboard(text: String) { UIPasteboard.general.string = text }
     func download(asset: ModelAsset) {

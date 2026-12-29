@@ -91,4 +91,6 @@
     <string name="up_to_date">Соңгы версия урнаштырылган</string>
     <string name="checking_update">Тикшерәбез…</string>
     <string name="check_updates">Яңартуларны тикшерү</string>
+    <string name="interface_language">Кушымта теле</string>
+    <string name="system_language">Системадагыча</string>
 </resources>

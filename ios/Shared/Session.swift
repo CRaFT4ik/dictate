@@ -123,4 +123,23 @@ struct Insertion {
     }
 }
 
-func tr(_ key: String) -> String { NSLocalizedString(key, comment: "") }
+enum InterfaceLocale {
+    private static let bundles = Dictionary(uniqueKeysWithValues: Bundle.main.localizations.compactMap { tag -> (String, Bundle)? in
+        guard let path = Bundle.main.path(forResource: tag, ofType: "lproj"), let bundle = Bundle(path: path) else { return nil }
+        return (tag, bundle)
+    })
+
+    static var tag: String {
+        let defaults = Bundle.main.bundleURL.pathExtension == "appex" ? Session.store : UserDefaults.standard
+        return defaults?.string(forKey: "interfaceLanguage") ?? ""
+    }
+
+    static var current: Locale { tag.isEmpty ? .autoupdatingCurrent : Locale(identifier: tag) }
+
+    static func text(_ key: String, language: String) -> String {
+        let fallback = NSLocalizedString(key, comment: "")
+        return bundles[language]?.localizedString(forKey: key, value: fallback, table: nil) ?? fallback
+    }
+}
+
+func tr(_ key: String) -> String { InterfaceLocale.text(key, language: InterfaceLocale.tag) }

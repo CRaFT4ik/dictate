@@ -24,6 +24,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Dictate">
 
+        <!-- AndroidX stores the app locale before Android 13 and migrates it on upgrade. -->
+        <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false" android:exported="false">
+            <meta-data android:name="autoStoreLocales" android:value="true" />
+        </service>
+
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"

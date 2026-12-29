@@ -66,7 +66,7 @@ class PasteAccessibilityService : AccessibilityService() {
                     focused.value = null
                     return@collectLatest
                 }
-                var settling = true
+                var retry = 0
                 while (isActive) {
                     val previous = target
                     val input = session
@@ -74,19 +74,24 @@ class PasteAccessibilityService : AccessibilityService() {
                     if (holder.get() !== this@PasteAccessibilityService) return@collectLatest
                     if (session !== input) continue
                     focused.value = next
-                    // An event can precede the new window tree. Confirm once
-                    // before showing, even if the first lookup found no editor.
-                    // A slower safety check handles missed focus changes.
+                    // A focus event can precede the new accessibility tree, with
+                    // no subsequent IME event when using a physical keyboard.
+                    // Retry briefly, then sleep until a relevant event if idle.
                     val timeout = when {
-                        settling -> 100L
-                        next != null -> 1200L
+                        retry == 0 -> 80L
+                        next?.target == null && retry == 1 -> 120L
+                        next?.target == null && retry == 2 -> 240L
+                        next?.target != null || next?.keyboardVisible == true -> 1200L
                         else -> null
                     }
-                    settling = if (timeout == null) {
+                    val changed = if (timeout == null) {
                         changes.receive()
                         true
                     } else withTimeoutOrNull(timeout) { changes.receive() } != null
-                    if (settling) delay(40)
+                    if (changed) {
+                        retry = 0
+                        delay(40)
+                    } else if (retry < 3) retry++
                 }
             }
         }
@@ -131,10 +136,16 @@ class PasteAccessibilityService : AccessibilityService() {
             } else {
                 // A virtual editor may have a live IME connection but no
                 // editable accessibility node. Require its own focused window.
-                if (input == null) return@query if (keyboard) Editor(null, true) else null
                 val app = snapshot.firstOrNull {
                     it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
-                } ?: return@query null
+                }
+                // During IME transitions findFocus may briefly return nothing
+                // even though the same application window still has focus.
+                // Keep only visual continuity. Never reuse the previous target.
+                if (input == null || app == null) {
+                    val unresolved = node == null || !node.isVisibleToUser
+                    return@query if (keyboard || (app != null && unresolved)) Editor(null, keyboard) else null
+                }
                 if (app.root?.packageName?.toString() != input.owner) return@query null
                 InputTarget(app.id, null, input)
             }

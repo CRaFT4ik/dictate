@@ -415,9 +415,28 @@ def overlay():
     w, h = screen.size
     points = [(i % w, i // w) for i, (r, g, b) in enumerate(screen.getdata())
               if g - r > 20 and g > b and i % w > w * .6 and h * .3 < i // w < h * .7]
+    def custom_mic(frame):
+        return sum(1 for point in points if frame.getpixel(point) == screen.getpixel(point)) > len(points) * .75
+
     assert len(points) > len(mint)
     assert not any(screen.getpixel(point) == (129, 241, 197) for point in points)
     x, y = [round(sum(axis) / len(points)) for axis in zip(*points)]
+    focus("F1")
+    assert not custom_mic(capture("outside-without-ime"))
+    focus("F6")
+    assert custom_mic(capture("focused-without-ime")), "focus mode missing without keyboard"
+    assert "mInputShown=true" not in sh("dumpsys input_method"), "keyboard unexpectedly visible"
+    focus("F3")
+    assert custom_mic(capture("focused-with-ime")), "focus mode missing with keyboard"
+    sh("input keyevent KEYCODE_BACK")
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        assert custom_mic(capture("focus-retained")), "button disappeared during IME close in focus mode"
+    focus("F4")
+    assert not custom_mic(capture("protected-focus-mode"))
+    focus("F6")
+    assert custom_mic(capture("refocused-without-ime"))
+    print("Focus-only overlay works without an IME, during dismissal and on refocus")
     hold = subprocess.Popen(["adb", "-s", "emulator-5554", "shell", "input", "swipe",
                              str(x), str(y), str(x), str(y), "3500"])
     time.sleep(1)
@@ -438,6 +457,27 @@ def overlay():
     assert not d(text="60 dp").exists and not d(text="0%").exists
     shot("restored")
     print("Permission revocation and preference persistence verified")
+
+
+def check_language_picker():
+    def choose(title, option, expected_title):
+        if not d(text=title).exists:
+            d.swipe(.5, .82, .5, .25, .45)
+        d(text=title).click()
+        d(text=option).must_wait()
+        time.sleep(.5)
+        shot("languages-" + option)
+        d(text=option).click()
+        d(text=expected_title).must_wait(timeout=15)
+        time.sleep(.8)
+
+    choose("App language", "Русский", "Настройки")
+    assert "ru" in sh("cmd locale get-app-locales " + PACKAGE + " --user 0")
+    choose("Язык интерфейса", "Татарча", "Көйләүләр")
+    assert "tt" in sh("cmd locale get-app-locales " + PACKAGE + " --user 0")
+    choose("Кушымта теле", "Системадагыча", "Settings")
+    assert "[]" in sh("cmd locale get-app-locales " + PACKAGE + " --user 0")
+    print("Language picker updates Android locales and restores the system default")
 
 
 def report():
@@ -525,6 +565,7 @@ try:
         with motion("speech") if os.getenv("RECORD_SPEECH") == "true" else nullcontext():
             speech()
         overlay()
+        check_language_picker()
     except Exception:
         shot("failure")
         (EVIDENCE / "failure.xml").write_text(d.dump_hierarchy())

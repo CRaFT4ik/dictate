@@ -155,6 +155,9 @@ internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) {
             settingsVibrateOnRecord = c.t("settings_vibrate_on_record"),
             shareLog = c.t("share_log"),
             logExplain = c.t("log_explain"),
+            language = c.t("interface_language"),
+            systemLanguage = c.t("system_language"),
+            cancel = c.t("model_cancel"),
         ),
         onBack = back,
         clipboard = clipboard,
@@ -167,6 +170,8 @@ internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) {
             vibrate = it
             c.platform.save(vibrateKey, it.toString())
         },
+        language = c.language,
+        setLanguage = c::chooseLanguage,
         shareLog = c.platform::shareLog,
         updates = { Update(c) },
     ) {

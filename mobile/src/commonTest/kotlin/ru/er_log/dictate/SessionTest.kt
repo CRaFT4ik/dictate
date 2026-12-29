@@ -3,6 +3,7 @@ package ru.er_log.dictate
 import kotlinx.coroutines.*
 import ru.er_log.dictate.core.models.*
 import kotlin.test.*
+import ru.er_log.dictate.core.i18n.InterfaceLanguage
 
 class SessionTest {
     private val host = TestPlatform()
@@ -21,6 +22,20 @@ class SessionTest {
     private fun install(model: SpeechModel = SpeechModel.RU) {
         client.installation(model.id, "/model", -1, null)
         client.refresh(true, false, false, emptyList())
+    }
+
+    @Test fun interfaceLanguagePersistsIndependentlyOfSpeechAndResetsToSystem() {
+        install()
+        assertEquals(InterfaceLanguage.System, client.language)
+        client.chooseLanguage(InterfaceLanguage.Tatar)
+        val restored = MobileClient(host, { _, _ -> error("Must not load a model") },
+            CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined)
+        assertEquals(InterfaceLanguage.Tatar, restored.language)
+        assertEquals("tt", restored.t("interface_language"))
+        assertEquals(SpeechModel.RU, client.active)
+        restored.chooseLanguage(InterfaceLanguage.System)
+        assertEquals("", host.preference("interfaceLanguage"))
+        assertEquals("", restored.t("interface_language"))
     }
 
     @Test fun revisesPreviewAfterPauseAndCommitsOnlyOnce() {
@@ -67,9 +82,10 @@ private class TestPlatform : MobilePlatform {
     var words = 0
     var stops = 0
     val results = mutableListOf<String>()
-    override fun localized(key: String) = key
-    override fun preference(key: String): String? = null
-    override fun save(key: String, value: String) {}
+    private val preferences = mutableMapOf<String, String>()
+    override fun localized(key: String, language: String) = if (key == "interface_language") language else key
+    override fun preference(key: String) = preferences[key]
+    override fun save(key: String, value: String) { preferences[key] = value }
     override fun requestMicrophone() = error("Unexpected permission request")
     override fun beginAudio() = true
     override fun endAudio() { stops++ }

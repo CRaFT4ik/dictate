@@ -94,4 +94,6 @@
     <string name="up_to_date">Up to date</string>
     <string name="checking_update">Checking…</string>
     <string name="check_updates">Check for updates</string>
+    <string name="interface_language">App language</string>
+    <string name="system_language">System default</string>
 </resources>

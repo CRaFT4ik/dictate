@@ -2,6 +2,7 @@ package ru.er_log.dictate
 
 import androidx.compose.runtime.*
 import ru.er_log.dictate.core.transcribe.Phrase
+import ru.er_log.dictate.core.i18n.InterfaceLanguage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
@@ -11,7 +12,7 @@ import ru.er_log.dictate.core.models.*
 import kotlin.math.sqrt
 
 interface MobilePlatform {
-    fun localized(key: String): String
+    fun localized(key: String, language: String): String
     fun preference(key: String): String?
     fun save(key: String, value: String)
     fun requestMicrophone()
@@ -99,7 +100,15 @@ class MobileClient internal constructor(
 
     private var sampleCount = 0L
     val recording get() = stage == Stage.Recording
-    internal fun t(key: String) = platform.localized(key)
+    internal var language by mutableStateOf(InterfaceLanguage.from(platform.preference("interfaceLanguage")))
+        private set
+
+    internal fun chooseLanguage(value: InterfaceLanguage) {
+        language = value
+        platform.save("interfaceLanguage", value.tag)
+    }
+
+    internal fun t(key: String) = platform.localized(key, language.tag)
 
     fun refresh(granted: Boolean, keyboardReady: Boolean, reduced: Boolean, stats: List<Day>) {
         microphone = granted

@@ -36,6 +36,12 @@ public class Editor extends Activity {
                 case KeyEvent.KEYCODE_F3: showKeyboard(numeric); return true;
                 case KeyEvent.KEYCODE_F4: showKeyboard(password); return true;
                 case KeyEvent.KEYCODE_F5: showKeyboard(virtualEditor); return true;
+                case KeyEvent.KEYCODE_F6:
+                    plain.setShowSoftInputOnFocus(false);
+                    plain.requestFocus();
+                    getSystemService(android.view.inputmethod.InputMethodManager.class)
+                        .hideSoftInputFromWindow(plain.getWindowToken(), 0);
+                    return true;
             }
         }
         return super.onKeyDown(key, event);
