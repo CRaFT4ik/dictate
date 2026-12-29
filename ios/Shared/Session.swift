@@ -9,18 +9,21 @@ enum Session {
     // Defaults are for preferences. A running peer must see the latest command
     // and snapshot immediately, without waiting for a preferences cache refresh.
     private enum Message: String {
-        case snapshot, commands, receipt
+        case snapshot, commands
 
         var url: URL? { container?.appendingPathComponent("Library/Caches/Dictate-" + rawValue) }
 
-        func write<T: Encodable>(_ value: T) {
-            guard let url else { return }
+        @discardableResult
+        func write<T: Encodable>(_ value: T) -> Bool {
+            guard let url else { return false }
             do {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(value).write(to: url, options: [.atomic, .completeFileProtection])
+                return true
             } catch {
                 // Invalidate stale state when a replacement cannot be published.
                 try? FileManager.default.removeItem(at: url)
+                return false
             }
         }
 
@@ -42,7 +45,10 @@ enum Session {
         let state: String
         let time: Date
         var request: String?
-        var text: String?
+        fileprivate var payload: URL? {
+            guard state == "result", let request, let id = UUID(uuidString: request) else { return nil }
+            return container?.appendingPathComponent("Library/Caches/Dictate-" + id.uuidString)
+        }
     }
 
     // Keep an ordered tail so a quick press and release between two host
@@ -71,20 +77,45 @@ enum Session {
 
     static func publish(_ snapshot: Snapshot) { Message.snapshot.write(snapshot) }
 
+    // Only the intended receiver can claim this request. A late keyboard
+    // callback can never delete the next session's result.
+    static func publishResult(_ snapshot: Snapshot, text: String) -> Bool {
+        guard let url = snapshot.payload else { return false }
+        do {
+            try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            if Message.snapshot.write(snapshot) { return true }
+            try? FileManager.default.removeItem(at: url)
+        } catch { return false }
+        return false
+    }
+
     static func current() -> Snapshot? {
         guard let value = Message.snapshot.read(Snapshot.self),
               abs(value.time.timeIntervalSinceNow) < (value.state == "result" ? 10 : 3) else { return nil }
+        if value.state == "result", received(value) { return nil }
         return value
     }
 
-    static func acknowledge(_ request: String) { Message.receipt.write(request) }
+    // Deletion acknowledges delivery even if iOS suspends the producer.
+    // Two racing readers cannot both successfully unlink the same file.
+    static func takeText(_ result: Snapshot) -> String? {
+        guard let url = result.payload else { return nil }
+        do {
+            let bytes = try Data(contentsOf: url)
+            try FileManager.default.removeItem(at: url)
+            return String(data: bytes, encoding: .utf8)
+        } catch { return nil }
+    }
 
     static func received(_ result: Snapshot) -> Bool {
-        guard let request = result.request else { return false }
-        return Message.receipt.read(String.self) == request
+        guard let url = result.payload else { return false }
+        return !FileManager.default.fileExists(atPath: url.path)
     }
 
     static func clear() {
+        if let payload = Message.snapshot.read(Snapshot.self)?.payload {
+            try? FileManager.default.removeItem(at: payload)
+        }
         if let url = Message.snapshot.url { try? FileManager.default.removeItem(at: url) }
     }
 }
@@ -115,9 +146,7 @@ struct Insertion {
         guard let (command, original) = pending, result.state == "result",
               result.request == command.request, command.session == result.session else { return nil }
         pending = nil
-        if original != target { return nil }
-        Session.acknowledge(command.request)
-        guard let text = result.text, !text.isEmpty,
+        guard let text = Session.takeText(result), !text.isEmpty, original == target,
               abs(result.time.timeIntervalSinceNow) < 10 else { return nil }
         return text + " "
     }

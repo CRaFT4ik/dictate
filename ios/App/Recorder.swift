@@ -23,7 +23,7 @@ final class Recorder {
     func begin(_ client: MobileClient) -> Bool {
         self.client = client
         guard !converting else { return false }
-        if result != nil { finishBackgroundTask(); Session.clear() }
+        if result != nil { Session.clear(); finishBackgroundTask() }
         #if DEBUG && targetEnvironment(simulator)
         let needsMicrophone = !SimulatorCheck.enabled
         #else
@@ -56,7 +56,9 @@ final class Recorder {
         }
         publish("recording")
         if timer == nil {
-            timer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
+            let polling = Timer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.tick() }
+            timer = polling
+            RunLoop.main.add(polling, forMode: .common)
         }
         return true
     }
@@ -117,9 +119,12 @@ final class Recorder {
         let elapsed = Int(Date().timeIntervalSince(decodingStarted) * 1000)
         Journal.write("Stop to result: \(elapsed) ms. Empty: \(text.isEmpty)")
         if let request, !text.isEmpty {
-            let reply = Session.Snapshot(session: session, state: "result", time: Date(), request: request, text: text)
-            result = reply
-            Session.publish(reply)
+            let reply = Session.Snapshot(session: session, state: "result", time: Date(), request: request)
+            if Session.publishResult(reply, text: text) {
+                result = reply
+            } else {
+                Journal.write("Could not publish keyboard response")
+            }
         } else {
             Session.clear()
         }
@@ -145,11 +150,18 @@ final class Recorder {
 
     private func tick() {
         if let result {
-            if Session.received(result) || Date().timeIntervalSince(result.time) > 10 {
+            let age = Date().timeIntervalSince(result.time)
+            let received = Session.received(result)
+            if received || age > 10 {
+                Journal.write("Keyboard response claimed: \(received) after \(Int(age * 1000)) ms")
                 self.result = nil
-                finishBackgroundTask()
-                Session.clear()
-                if standbyUntil == nil { shutdown() } else { publish("standby") }
+                if standbyUntil == nil {
+                    shutdown()
+                } else {
+                    Session.clear()
+                    publish("standby")
+                    finishBackgroundTask()
+                }
             }
             return
         }
@@ -210,9 +222,9 @@ final class Recorder {
         armed = false
         standbyUntil = nil
         result = nil
-        finishBackgroundTask()
         timer?.invalidate()
         timer = nil
         Session.clear()
+        finishBackgroundTask()
     }
 }

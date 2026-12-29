@@ -10,8 +10,6 @@ final class Editor: UIResponder, UIApplicationDelegate {
     private let document = UUID()
     private var insertion = Insertion()
     private var sent = false
-    private var inserted: String?
-    private var acknowledgedBy = Date.distantFuture
     private let expectedSession = ProcessInfo.processInfo.environment["EXPECTED_SESSION"]
     private var deadline = Date().addingTimeInterval(16)
     private var observed = "none"
@@ -45,18 +43,11 @@ final class Editor: UIResponder, UIApplicationDelegate {
     }
 
     private func poll() -> String? {
-        guard Date() < deadline else { return "ERROR: timed out, sent=\(sent), inserted=\(inserted != nil), state=\(observed)" }
+        guard Date() < deadline else { return "ERROR: timed out, sent=\(sent), state=\(observed)" }
         guard Session.store != nil else { return "ERROR: App Group unavailable" }
         guard let expectedSession, !expectedSession.isEmpty else { return "ERROR: missing expected session" }
         let state = Session.current()
         if let state { observed = state.state }
-        if let inserted {
-            // The producer must consume our acknowledgement and clear its
-            // protected reply before the ten-second expiry.
-            guard Date() < acknowledgedBy else { return "ERROR: host missed acknowledgement" }
-            guard state == nil else { return nil }
-            return inserted
-        }
         guard let state, state.session == expectedSession else { return nil }
         if !sent && state.state == "recording" {
             guard editor.isFirstResponder, target.selection == "replace me" else { return "ERROR: focus or selection lost" }
@@ -65,13 +56,15 @@ final class Editor: UIResponder, UIApplicationDelegate {
             deadline = Date().addingTimeInterval(30)
         }
         guard sent, state.state == "result" else { return nil }
+        var duplicate = insertion
         guard let phrase = insertion.consume(state, target: target), phrase.hasSuffix(" "),
+              Session.received(state), duplicate.consume(state, target: target) == nil,
               insertion.consume(state, target: target) == nil else { return "ERROR: rejected or repeated result" }
         editor.insertText(phrase)
         guard editor.text == "Note: " + phrase + "·" else { return "ERROR: incorrect selection replacement" }
-        acknowledgedBy = Date().addingTimeInterval(5)
-        inserted = editor.text
-        return nil
+        // Delivery and cleanup must work even when iOS suspends the host.
+        guard Session.current() == nil else { return "ERROR: stale response after delivery" }
+        return editor.text
     }
 }
 #endif

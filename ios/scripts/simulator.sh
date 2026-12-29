@@ -71,7 +71,7 @@ for ((n=0;n<55;n++)); do
   [[ -s "$reply" || -s "$docs/result.txt" ]] && break
   sleep 1
 done
-grep -E 'Finishing audio|Stop to result|Background time expired' "$container/Library/Caches/Dictate.log" || true
+grep -E 'Finishing audio|Stop to result|Keyboard response claimed|Background time expired' "$container/Library/Caches/Dictate.log" || true
 if [[ ! -s "$reply" ]] || ! grep -q '^Note: ' "$reply"; then
   cat "$docs/result.txt" "$reply" 2>/dev/null || true
   xcrun simctl io "$udid" screenshot build/check-failure.png

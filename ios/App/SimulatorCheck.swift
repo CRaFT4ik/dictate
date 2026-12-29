@@ -168,11 +168,15 @@ enum SimulatorCheck {
         let commands = receiver.take(for: session)
         guard commands.map({ $0.action }) == ["start", "stop"], receiver.take(for: session).isEmpty else { return false }
         let reply = Session.Snapshot(session: session, state: "result", time: Date(),
-                                     request: commands.last?.request, text: "should not appear")
+                                     request: commands.last?.request)
+        guard Session.publishResult(reply, text: "should not appear") else { return false }
+        defer { Session.clear() }
         let changed = Insertion.Target(document: target.document, before: target.before, after: nil, selection: "edited")
         let other = Insertion.Target(document: UUID(), before: target.before, after: nil, selection: nil)
         var moved = insertion
-        return insertion.consume(reply, target: changed) == nil && moved.consume(reply, target: other) == nil
+        guard insertion.consume(reply, target: changed) == nil, Session.received(reply),
+              Session.publishResult(reply, text: "should not appear") else { return false }
+        return moved.consume(reply, target: other) == nil && Session.received(reply)
     }
 
     private static func finish(_ text: String) {
