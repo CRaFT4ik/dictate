@@ -1,4 +1,4 @@
-"""Black-box checks against the published universal APK on a disposable Android 14 emulator."""
+"""Black-box checks against a universal R8 APK on a disposable Android 14 emulator."""
 from contextlib import contextmanager, nullcontext
 import io
 import os
@@ -84,10 +84,20 @@ def inject(file="speech.wav"):
     with wave.open(file) as wav:
         fmt = api.AudioFormat(samplingRate=wav.getframerate(), format=api.AudioFormat.AUD_FMT_S16)
 
+        assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2)
+
         def packets():
+            # The Russian sample starts 2 ms into the file. Prime the same
+            # injected microphone stream before sending its first syllable.
+            # Waiting before injectAudio would leave the virtual input closed.
+            silence = api.AudioPacket(format=fmt, audio=bytes(320 * 2))
+            for _ in range(100):
+                yield silence
             while chunk := wav.readframes(320):
                 yield api.AudioPacket(format=fmt, audio=chunk)
-        controller.injectAudio(packets(), timeout=20)
+            for _ in range(15):
+                yield silence
+        controller.injectAudio(packets(), timeout=30)
 
 
 def check_navigation():
