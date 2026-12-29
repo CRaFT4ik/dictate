@@ -164,8 +164,15 @@ def models():
         d(textStartsWith="Primary · Русский").must_wait()
         d(text="+ More languages").click()
         d(className="android.widget.EditText").set_text("English")
-        d(text="en", className="android.widget.TextView").click()
-        d(text="Done").click()
+        # Wait for the search result and keyboard to finish moving the dialog.
+        english = d(text="English", className="android.widget.TextView")
+        english.must_wait()
+        time.sleep(.7)
+        english.click()
+        time.sleep(.5)
+        shot("languages-selected")
+        d(text="Done", className="android.widget.TextView").click()
+        d(textStartsWith="English  ×").must_wait()
         wait(lambda: d(textContains="TinyASR").exists and not d(textContains="GigaAM").exists
              and not d(textContains="FastConformer").exists and download.count == 1, "language intersection")
         shot("languages")
