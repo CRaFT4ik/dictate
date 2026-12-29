@@ -52,6 +52,7 @@ GigaAM Multilingual v2 интересен как один движок для р
 | --- | ---: | ---: | --- |
 | TinyASR INT4, один из 38 пакетов с Silero VAD | 32 048 492 – 41 664 988 | 36 822 453 – 52 056 506 | [Манифест](../dictation/speech_packs.py), минимумы у разных пакетов |
 | TinyASR `en-ru-uk` с VAD | 35 337 796 | 40 461 808 | Один пакет на три языка |
+| TinyLID для TinyASR | 3 878 012 | 4 443 098 | Добавляется к каждому мобильному пакету. На компьютере загружается один раз при включении автоопределения |
 | TinyASR `tt-ba` с VAD | 39 691 551 | 44 452 775 | Один пакет на два языка |
 | Android и iOS, FastConformer EN INT8 | 105 913 204 | 136 883 545 | [SpeechModel.EN](../mobile/src/commonMain/kotlin/ru/er_log/dictate/core/models/SpeechModel.kt) |
 | Android и iOS, GigaAM v3 RU INT8 | 170 197 019 | 231 898 272 | [SpeechModel.RU](../mobile/src/commonMain/kotlin/ru/er_log/dictate/core/models/SpeechModel.kt) |

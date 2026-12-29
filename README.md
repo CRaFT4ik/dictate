@@ -15,7 +15,7 @@ Dictate into a chat, editor or terminal. Dictate transcribes speech on your devi
 
 ## Desktop
 
-1. Extract the archive, open Dictate and choose a microphone and model. Filter by your languages. Try TinyASR for a small download, or GigaAM Multilingual v2 and Whisper for automatic language detection.
+1. Extract the archive, open Dictate and choose a microphone and model. Filter by your languages. TinyASR, GigaAM Multilingual v2 and Whisper can detect the spoken language. With TinyASR, select Auto and pause between languages.
 2. Place the cursor in a text field. Hold **Ctrl + Space** on Windows and Linux or **⌃ ⇧ Space** on Mac.
 3. Speak and release the keys to insert the text. To save a transcript to history only, use the microphone button in Dictate.
 
@@ -23,7 +23,7 @@ On macOS, grant Accessibility access for automatic paste. On Linux, use X11 for 
 
 ## Android
 
-During setup, grant microphone access and choose your languages and download a matching model. One TinyASR pack can cover several languages. For the floating button, allow Dictate to display over other apps and enable its Accessibility service.
+During setup, grant microphone access and choose your languages and download a matching model. TinyASR can switch between selected languages in installed packs after a pause. For the floating button, allow Dictate to display over other apps and enable its Accessibility service.
 
 By default the button appears in a focused text field when the on-screen keyboard is open. For a physical keyboard, turn off **Only with the keyboard open** in Settings. Password fields are always excluded. Tap once to record and again to insert. Leaving the field cancels recording. In Settings, you can switch to press-and-hold and adjust the button’s size and transparency.
 
