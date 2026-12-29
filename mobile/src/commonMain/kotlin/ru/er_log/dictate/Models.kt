@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.core.theme.*
-import ru.er_log.dictate.core.models.SpeechModel
+import ru.er_log.dictate.core.models.*
 import ru.er_log.dictate.feature.models.*
 
 @Composable
@@ -33,8 +33,7 @@ internal fun Page(c: MobileClient, title: String, back: () -> Unit, content: @Co
             IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, c.t("settings_back")) }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        content()
     }
 }
 
@@ -55,19 +54,25 @@ internal fun Downloads(c: MobileClient) {
 @Composable
 internal fun Models(c: MobileClient, setup: Boolean, back: () -> Unit) {
     var deleting by remember { mutableStateOf<SpeechModel?>(null) }
+    LaunchedEffect(c.pending) { c.platform.measureSpace() }
+    val resources = ResourceLabels(mapOf(
+        Capacity.Disk to c.t("capacity_disk"), Capacity.Memory to c.t("capacity_memory"),
+        Capacity.Tight to c.t("capacity_tight"), Capacity.Fits to c.t("capacity_fits"),
+        Capacity.Unknown to c.t("capacity_unknown")), c.t("capacity_plan"), c.t("capacity_ram"), c.t("capacity_no_ram"))
     Page(c, c.t("models_title"), back) {
-        Hint(c.t("model_help"))
-        for (model in SpeechModel.entries) {
+        SpeechCatalog(speechLabels(c), c.preferences, c::changePreferences,
+            c.installations.filterValues { it.path != null }.keys, c.active, c.active?.let(c::activeCode),
+            Modifier.fillMaxSize()) { model, code, selectCode ->
             val state = c.installations[model] ?: Installation()
             ModelPanel(
-                model, c.active == model, state.path != null,
+                model, code, selectCode, c.space, resources, c.active == model && c.activeCode(model) == code, state.path != null,
                 c.t("model_size").replace("%1\$s", "${model.diskBytes / 1000000} MB"),
                 c.t("model_active"), c.t("model_activate"), c.t("model_delete"),
                 if (state.failure != null) c.t("model_retry") else
                     c.t("model_download").replace("%1\$s", "${model.archiveBytes / 1000000} MB"),
                 state.failure?.let(c::t),
-                download = { c.fetch(model); if (setup) back() },
-                activate = { c.select(model); if (setup) back() },
+                download = { c.fetch(model, code); if (setup) back() },
+                activate = { c.select(model, code); if (setup) back() },
                 delete = { deleting = model },
                 canEdit = c.stage == Stage.Idle,
                 progress = if (state.progress != null) {
@@ -82,3 +87,14 @@ internal fun Models(c: MobileClient, setup: Boolean, back: () -> Unit) {
         }
     }
 }
+
+@Composable
+internal fun speechLabels(c: MobileClient) = SpeechLabels(
+    c.t("speech_main"),
+    c.t("speech_extra"),
+    c.t("speech_find"),
+    c.t("speech_all"),
+    c.t("speech_installed"),
+    c.t("speech_done"),
+    c.t("speech_empty"),
+)

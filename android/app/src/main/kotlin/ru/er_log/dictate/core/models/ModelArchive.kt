@@ -75,3 +75,23 @@ internal suspend fun extractModel(archive: File, staged: File, model: SpeechMode
     }
     require(model.isComplete(staged))
 }
+
+internal suspend fun inflatePart(archive: File, staged: File, part: ModelPart) {
+    staged.mkdirs()
+    val destination = staged.resolve(checkNotNull(part.output))
+    java.util.zip.GZIPInputStream(archive.inputStream().buffered()).use { input ->
+        destination.outputStream().use { out ->
+            val buffer = ByteArray(64 * 1024)
+            var remaining = part.disk
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                remaining -= count
+                require(remaining >= 0)
+                out.write(buffer, 0, count)
+            }
+            require(remaining == 0L)
+        }
+    }
+}

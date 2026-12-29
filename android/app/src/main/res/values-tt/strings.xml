@@ -93,4 +93,19 @@
     <string name="check_updates">Яңартуларны тикшерү</string>
     <string name="interface_language">Кушымта теле</string>
     <string name="system_language">Системадагыча</string>
+    <string name="speech_main">Төп</string>
+    <string name="speech_extra">Башка телләр</string>
+    <string name="speech_find">Тел эзләү</string>
+    <string name="speech_all">Барлык модельләр</string>
+    <string name="speech_installed">Урнаштырылган</string>
+    <string name="speech_done">Әзер</string>
+    <string name="speech_empty">Берни дә табылмады</string>
+    <string name="capacity_disk">Җайланмада урын аз</string>
+    <string name="capacity_memory">Хәтер җитмәскә мөмкин</string>
+    <string name="capacity_tight">Буш хәтер аз</string>
+    <string name="capacity_fits">Хәтер җитәрлек дип көтелә</string>
+    <string name="capacity_unknown">Модель ресурслары</string>
+    <string name="capacity_plan">Йөкләү %1$s · Урнаштыру өчен %2$s кирәк</string>
+    <string name="capacity_ram">Кушымтадан тыш ≈ 192 МиБ хәтер кирәк. Linux ARM64 сынаулары буенча бәяләмә.</string>
+    <string name="capacity_no_ram">Бу җайланмада хәтер чыгымы әлегә үлчәнмәгән.</string>
 </resources>

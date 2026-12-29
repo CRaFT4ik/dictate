@@ -38,14 +38,24 @@ import javax.net.ssl.HttpsURLConnection
 internal const val MODEL_SCREEN = "ru.er_log.dictate.MODELS"
 private const val CHANNEL = "speech_models"
 
-internal fun modelJobs(context: Context) = combine(SpeechModel.entries.map {
-    WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(it.workName)
-}) { groups ->
-    SpeechModel.entries.mapIndexedNotNull { i, model ->
-        val jobs = groups[i]
-        val job = jobs.firstOrNull { !it.state.isFinished } ?: jobs.firstOrNull()
-        job?.let { model to it }
-    }.toMap()
+// Keep legacy named work visible after upgrade. All TinyASR packs share
+// one observer, so opening the dashboard never starts 38 database queries.
+private const val TINY_WORK = "tinyasr-packs"
+internal fun modelJobs(context: Context) = WorkManager.getInstance(context).let { work ->
+    combine(
+        work.getWorkInfosForUniqueWorkFlow(SpeechModel.RU.workName),
+        work.getWorkInfosForUniqueWorkFlow(SpeechModel.EN.workName),
+        work.getWorkInfosByTagFlow(TINY_WORK)
+    ) { ru, en, tiny ->
+        SpeechModel.entries.mapNotNull { model ->
+            val jobs = when (model) {
+                SpeechModel.RU -> ru
+                SpeechModel.EN -> en
+                else -> tiny.filter { model.workName in it.tags }
+            }
+            (jobs.firstOrNull { !it.state.isFinished } ?: jobs.firstOrNull())?.let { model to it }
+        }.toMap()
+    }
 }
 
 internal fun SpeechModel.progressLabel(context: Context, job: WorkInfo): String =
@@ -57,9 +67,10 @@ private fun SpeechModel.progressLabel(context: Context, percent: Int, bytes: Lon
     else context.getString(R.string.model_progress, percent, Formatter.formatShortFileSize(context, bytes),
         Formatter.formatShortFileSize(context, archiveBytes))
 
-internal fun WorkManager.download(model: SpeechModel) {
+internal fun WorkManager.download(model: SpeechModel, code: String) {
     val request = OneTimeWorkRequestBuilder<ModelWorker>()
-        .setInputData(workDataOf("model" to model.id))
+        .setInputData(workDataOf("model" to model.id, "language" to code))
+        .apply { if (model.tinyPack != null) addTag(TINY_WORK).addTag(model.workName) }
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
         .build()
     enqueueUniqueWork(model.workName, ExistingWorkPolicy.KEEP, request)
@@ -77,6 +88,7 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
         val archive = File(dir, "model.tar.bz2")
         val staged = File(dir, "model")
         val context = applicationContext
+        val code = inputData.getString("language")?.takeIf { it in model.codes } ?: model.codes.first()
         try {
             dir.deleteRecursively()
             if (store.root.usableSpace < model.archiveBytes + model.diskBytes + 8_000_000) {
@@ -95,7 +107,7 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
             )
             val builder = NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle(context.getString(R.string.model_notification, model.language))
+                .setContentTitle(context.getString(R.string.model_notification, model.label(code)))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -109,41 +121,47 @@ internal class ModelWorker(context: Context, params: WorkerParameters) :
                 val notification = builder.setContentText(caption).setProgress(100, percent, unpack).build()
                 val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
                 setForeground(ForegroundInfo(model.notificationId, notification, type))
-                setProgress(workDataOf("percent" to percent, "bytes" to bytes))
+                setProgress(workDataOf("percent" to percent, "bytes" to bytes, "language" to code))
             }
 
             Journal.event("Download started " + model.name)
             report(0, 0L)
-            val conn = URL(model.url).openConnection() as HttpsURLConnection
-            try {
-                conn.connectTimeout = 20_000
-                conn.readTimeout = 30_000
-                conn.setRequestProperty("Accept-Encoding", "identity")
-                val status = conn.responseCode
-                if (status != 200) {
-                    if (status == 429 || status >= 500) throw IOException("HTTP $status")
-                    return@withContext failure("network")
-                }
-                var lastTime = 0L
-                var lastPercent = 0
-                conn.inputStream.buffered().use { input ->
-                    downloadArchive(input, archive, model.archiveBytes, model.sha256) { bytes ->
-                        val percent = (bytes * 100 / model.archiveBytes).toInt().coerceAtMost(99)
-                        val now = SystemClock.elapsedRealtime()
-                        if (percent > lastPercent && now - lastTime >= 400) {
-                            report(percent, bytes)
-                            lastTime = now
-                            lastPercent = percent
+            var previous = 0L
+            for (part in model.parts) {
+                val conn = URL(part.url).openConnection() as HttpsURLConnection
+                try {
+                    conn.connectTimeout = 20_000
+                    conn.readTimeout = 30_000
+                    conn.setRequestProperty("Accept-Encoding", "identity")
+                    val status = conn.responseCode
+                    if (status != 200) {
+                        if (status == 429 || status >= 500) throw IOException("HTTP $status")
+                        return@withContext failure("network")
+                    }
+                    var lastTime = 0L
+                    var lastPercent = 0
+                    conn.inputStream.buffered().use { input ->
+                        downloadArchive(input, archive, part.bytes, part.sha256) { current ->
+                            val bytes = previous + current
+                            val percent = (bytes * 100 / model.archiveBytes).toInt().coerceAtMost(99)
+                            val now = SystemClock.elapsedRealtime()
+                            if (percent > lastPercent && now - lastTime >= 400) {
+                                report(percent, bytes)
+                                lastTime = now
+                                lastPercent = percent
+                            }
                         }
                     }
+                } finally {
+                    conn.disconnect()
                 }
-            } finally {
-                conn.disconnect()
+                previous += part.bytes
+                if (part.output != null) inflatePart(archive, staged, part)
             }
             report(100, model.archiveBytes)
-            extractModel(archive, staged, model)
+            if (model.tinyPack == null) extractModel(archive, staged, model)
             ensureActive()
-            store.install(model, staged)
+            store.install(model, staged, code)
             Journal.event("Model installed " + model.name)
             Result.success()
         } catch (cancelled: CancellationException) {

@@ -93,4 +93,19 @@
     <string name="check_updates">Проверить обновления</string>
     <string name="interface_language">Язык интерфейса</string>
     <string name="system_language">Как в системе</string>
+    <string name="speech_main">Основной</string>
+    <string name="speech_extra">Ещё языки</string>
+    <string name="speech_find">Найти язык</string>
+    <string name="speech_all">Все модели</string>
+    <string name="speech_installed">Установлено</string>
+    <string name="speech_done">Готово</string>
+    <string name="speech_empty">Ничего не найдено</string>
+    <string name="capacity_disk">Мало места на устройстве</string>
+    <string name="capacity_memory">Может не хватить памяти</string>
+    <string name="capacity_tight">Мало запаса памяти</string>
+    <string name="capacity_fits">По оценке, памяти достаточно</string>
+    <string name="capacity_unknown">Ресурсы модели</string>
+    <string name="capacity_plan">Скачать %1$s · Для установки нужно %2$s</string>
+    <string name="capacity_ram">Запас памяти · ≈ 192 МиБ сверх приложения. Оценка по тестам Linux ARM64.</string>
+    <string name="capacity_no_ram">Пик расхода памяти на этом устройстве пока не измерен.</string>
 </resources>

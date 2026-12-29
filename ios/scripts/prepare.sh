@@ -20,6 +20,7 @@ if [[ ! -f Vendor/1.12.39.ready ]]; then
   touch Vendor/1.12.39.ready
   rm build/runtime.tar.bz2
 fi
+python3 ../native/build.py ios
 python3 scripts/resources.py
 xcrun swift scripts/icon.swift
 Vendor/xcodegen/bin/xcodegen generate

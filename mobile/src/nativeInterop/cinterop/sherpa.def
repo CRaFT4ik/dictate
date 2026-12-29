@@ -1,6 +1,6 @@
 package = dictate.sherpa
-headers = sherpa-onnx/c-api/c-api.h
-headerFilter = sherpa-onnx/c-api/c-api.h
+headers = sherpa-onnx/c-api/c-api.h bridge.h
+headerFilter = sherpa-onnx/c-api/c-api.h bridge.h
 
 ---
 static inline const SherpaOnnxOnlineRecognizer *createEnglish(

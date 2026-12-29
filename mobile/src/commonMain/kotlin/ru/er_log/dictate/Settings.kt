@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.core.theme.*
 import ru.er_log.dictate.feature.models.ModelLink
+import ru.er_log.dictate.feature.models.LanguageChoices
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import kotlin.math.roundToInt
@@ -77,6 +78,7 @@ internal fun Setup(c: MobileClient, models: () -> Unit, done: () -> Unit) {
                         1 -> Panel {
                             Title(c.t("select_language"))
                             Hint(c.t("model_help"))
+                            LanguageChoices(speechLabels(c), c.preferences, c::changePreferences)
                             Button(models) { Text(c.t("models_title")) }
                         }
                         2 -> Permission(c, true)
@@ -177,7 +179,7 @@ internal fun Settings(c: MobileClient, models: () -> Unit, back: () -> Unit) {
     ) {
         if (!c.microphone) Permission(c, false)
         if (!c.keyboard) Permission(c, true)
-        ModelLink(c.active, c.t("models_title"), c.t(if (c.pending) "model_loading" else "model_choose"), models)
+        ModelLink(c.active, c.t("models_title"), c.t(if (c.pending) "model_loading" else "model_choose"), models, code = c.active?.let(c::activeCode))
         Downloads(c)
         KeyboardOptions(c)
     }

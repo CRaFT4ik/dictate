@@ -62,8 +62,8 @@ internal class DictationSession(
         // Load the selected native model before the first microphone packet. The store
         // serializes warmup, recognition and model removal, including rapid switches.
         scope.launch(Dispatchers.IO) {
-            models.library.map { it.active }.distinctUntilChanged().collect { active ->
-                if (active == null) return@collect
+            models.library.map { it.active to it.code }.distinctUntilChanged().collect { active ->
+                if (active.first == null) return@collect
                 try {
                     models.recognize { Unit }
                 } catch (e: CancellationException) {

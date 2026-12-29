@@ -96,4 +96,19 @@
     <string name="check_updates">Check for updates</string>
     <string name="interface_language">App language</string>
     <string name="system_language">System default</string>
+    <string name="speech_main">Primary</string>
+    <string name="speech_extra">More languages</string>
+    <string name="speech_find">Find a language</string>
+    <string name="speech_all">All models</string>
+    <string name="speech_installed">Installed</string>
+    <string name="speech_done">Done</string>
+    <string name="speech_empty">No matches</string>
+    <string name="capacity_disk">Low storage</string>
+    <string name="capacity_memory">May run out of memory</string>
+    <string name="capacity_tight">Limited memory available</string>
+    <string name="capacity_fits">Enough memory expected</string>
+    <string name="capacity_unknown">Model resources</string>
+    <string name="capacity_plan">Download %1$s · Install with %2$s free</string>
+    <string name="capacity_ram">Memory budget · ≈ 192 MiB extra. Estimate based on Linux ARM64 tests.</string>
+    <string name="capacity_no_ram">Peak memory use has not been measured on this device.</string>
 </resources>

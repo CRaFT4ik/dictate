@@ -3,6 +3,8 @@ package ru.er_log.dictate.feature.models
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -14,12 +16,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import ru.er_log.dictate.core.models.SpeechModel
+import ru.er_log.dictate.core.models.*
 
 @Composable
 fun ModelLink(
     active: SpeechModel?, title: String, emptyLabel: String,
-    onClick: () -> Unit, modifier: Modifier = Modifier,
+    onClick: () -> Unit, modifier: Modifier = Modifier, code: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(),
@@ -31,7 +33,7 @@ fun ModelLink(
                 AnimatedContent(active, transitionSpec = {
                     slideInVertically { it } togetherWith slideOutVertically { -it }
                 }, label = "Active model") { model ->
-                    Text(model?.let { it.language + " · " + it.title } ?:
+                    Text(model?.let { it.label(code?.takeIf(it.codes::contains) ?: it.codes.first()) + " · " + it.title } ?:
                         emptyLabel,
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -56,9 +58,10 @@ fun DownloadProgress(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelPanel(
-    model: SpeechModel, active: Boolean, installed: Boolean,
+    model: SpeechModel, code: String, selectCode: (String) -> Unit, space: DeviceSpace, resources: ResourceLabels, active: Boolean, installed: Boolean,
     diskLabel: String, activeLabel: String, activateLabel: String,
     deleteLabel: String, downloadLabel: String, failure: String?,
     download: () -> Unit, activate: () -> Unit, delete: () -> Unit,
@@ -74,11 +77,11 @@ fun ModelPanel(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Surface(shape = CircleShape, color = if (active) colors.primary else colors.secondaryContainer) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        Text(model.name, style = MaterialTheme.typography.titleMedium)
+                        Text(code.substringBefore("-").substringBefore("_").uppercase(), style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(model.language, style = MaterialTheme.typography.titleLarge)
+                    Text(model.label(code), style = MaterialTheme.typography.titleLarge)
                     Text(model.title, style = MaterialTheme.typography.bodyMedium)
                 }
                 AnimatedVisibility(installed, enter = expandHorizontally() + scaleIn(spring(.58f, 500f)),
@@ -86,7 +89,35 @@ fun ModelPanel(
                     IconButton(onClick = delete, enabled = canEdit) { Icon(Icons.Default.Delete, deleteLabel) }
                 }
             }
-            Text(diskLabel, style = MaterialTheme.typography.bodySmall)
+            if (model.codes.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    model.codes.forEach { option ->
+                        FilterChip(code == option, { selectCode(option) }, enabled = canEdit && progress == null,
+                            label = { Text(speechNames.getValue(option)) },
+                            leadingIcon = if (code == option) {
+                                { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
+                            } else null)
+                    }
+                }
+            }
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val capacity = model.capacity(space, installed, active)
+            val warning = capacity in listOf(Capacity.Memory, Capacity.Disk, Capacity.Tight)
+            Column(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp)) {
+                Text(diskLabel, style = MaterialTheme.typography.bodySmall)
+                Text(resources.status.getValue(capacity) + if (expanded) "  −" else "  +",
+                    color = if (warning) colors.error else colors.primary, style = MaterialTheme.typography.labelLarge)
+                AnimatedVisibility(expanded) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!installed) Text(resources.plan
+                            .replace("%1\$s", mb(model.archiveBytes))
+                            .replace("%2\$s", mb(model.archiveBytes + model.diskBytes + 8_000_000)),
+                            style = MaterialTheme.typography.bodySmall)
+                        Text(if (model.tinyPack != null) resources.ram else resources.unknown,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             when {
                 active -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(Icons.Default.Check, null)
@@ -108,3 +139,7 @@ fun ModelPanel(
         }
     }
 }
+
+class ResourceLabels(val status: Map<Capacity, String>, val plan: String, val ram: String, val unknown: String)
+
+private fun mb(bytes: Long) = "${(bytes + 999_999) / 1_000_000} MB"

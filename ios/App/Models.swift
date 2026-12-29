@@ -38,8 +38,9 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
             if asset.files.allSatisfy({ FileManager.default.fileExists(atPath: path.appendingPathComponent($0).path) }) {
                 installed.insert(asset.id)
                 client.installation(id: asset.id, path: path.path, percent: -1, failure: nil)
-                try? FileManager.default.removeItem(at: file)
-            } else if FileManager.default.fileExists(atPath: file.path) {
+                clean(asset.id)
+            } else if FileManager.default.fileExists(atPath: file.path) &&
+                        (asset.parts.count == 1 || FileManager.default.fileExists(atPath: file.appendingPathExtension("vad").path)) {
                 install(asset)
             }
         }
@@ -49,6 +50,10 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
                     self.progress(task)
                 }
                 self.restoring = false
+                for asset in client.assets where asset.parts.count > 1 && !self.isBusy(asset.id) &&
+                    !self.installed.contains(asset.id) && FileManager.default.fileExists(atPath: self.archive(asset.id).path) {
+                    self.start(asset, index: 1)
+                }
                 self.cancelledDuringRestore.removeAll()
             }
         }
@@ -58,16 +63,27 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         root.appendingPathComponent(".pending-" + id + ".tar.bz2")
     }
 
+    private func clean(_ id: String) {
+        let file = archive(id)
+        try? FileManager.default.removeItem(at: file)
+        try? FileManager.default.removeItem(at: file.appendingPathExtension("vad"))
+    }
+
     func isBusy(_ id: String) -> Bool { jobs[id] != nil || installing.contains(id) }
 
     func download(_ asset: ModelAsset) {
-        guard !isBusy(asset.id), !installed.contains(asset.id), let url = URL(string: asset.url) else { return }
+        guard !isBusy(asset.id), !installed.contains(asset.id) else { return }
         if let available = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             .volumeAvailableCapacityForImportantUsage, available < asset.bytes + asset.disk {
             client.installation(id: asset.id, path: nil, percent: -1, failure: "model_storage")
             return
         }
-        let task = session.downloadTask(with: url)
+        clean(asset.id)
+        start(asset, index: 0)
+    }
+
+    private func start(_ asset: ModelAsset, index: Int) {
+        let task = session.downloadTask(with: URL(string: asset.parts[index].url)!)
         task.taskDescription = asset.id
         jobs[asset.id] = task
         task.resume()
@@ -78,6 +94,7 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         guard let task = jobs.removeValue(forKey: id) else { return }
         if restoring { cancelledDuringRestore.insert(task.taskIdentifier) }
         task.cancel()
+        clean(id)
         lastPercent[id] = nil
         client.installation(id: id, path: nil, percent: -1, failure: nil)
     }
@@ -107,7 +124,8 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
 
     private func progress(_ task: URLSessionDownloadTask) {
         guard let asset = owner(task) else { return }
-        let percent = Int32(min(99, max(0, task.countOfBytesReceived * 100 / asset.bytes)))
+        let prior = task.originalRequest?.url?.absoluteString == asset.url ? 0 : asset.parts[0].bytes
+        let percent = Int32(min(99, max(0, (prior + task.countOfBytesReceived) * 100 / asset.bytes)))
         guard lastPercent[asset.id] != percent else { return }
         lastPercent[asset.id] = percent
         client.installation(id: asset.id, path: nil, percent: percent, failure: nil)
@@ -119,6 +137,7 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private func failed(_ id: String, _ error: Error) {
         jobs[id] = nil
         lastPercent[id] = nil
+        clean(id)
         Journal.write("Download: \(error)")
         client.installation(id: id, path: nil, percent: -1, failure: "model_network")
     }
@@ -135,7 +154,13 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
             guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             // The URLSession location expires when this delegate method returns.
             // Retain the archive for verification across suspension or process termination.
-            try FileManager.default.moveItem(at: location, to: archive(asset.id))
+            let first = downloadTask.originalRequest?.url?.absoluteString == asset.url
+            let file = archive(asset.id)
+            try FileManager.default.moveItem(at: location, to: first ? file : file.appendingPathExtension("vad"))
+            if first && asset.parts.count > 1 {
+                start(asset, index: 1)
+                return
+            }
         } catch {
             failed(asset.id, error)
             return
@@ -161,7 +186,7 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
                 default: failure = (error as? CocoaError)?.code == .fileWriteOutOfSpace ? "model_storage" : "model_error"
                 }
             }
-            try? FileManager.default.removeItem(at: file)
+            clean(id)
             DispatchQueue.main.async { [self, failure] in
                 installing.remove(id)
                 if failure == nil { installed.insert(id) }

@@ -1,4 +1,5 @@
 import UIKit
+import os
 import AVFoundation
 import UserNotifications
 import DictateKit
@@ -72,11 +73,23 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
     func localized(key: String, language: String) -> String {
         InterfaceLocale.text(key, language: language)
     }
-    func preference(key: String) -> String? { defaults.string(forKey: key) }
+    func preference(key: String) -> String? {
+        if key == "speechDefault" { return Locale.preferredLanguages.first?.components(separatedBy: "-").first }
+        return defaults.string(forKey: key)
+    }
     func save(key: String, value: String) {
         defaults.set(value, forKey: key)
         if key == "interfaceLanguage" { refresh() }
         if ["overlay_toggle", "size", "transparency", "interfaceLanguage"].contains(key) { Session.store?.set(value, forKey: key) }
+    }
+
+    func measureSpace() {
+        DispatchQueue.global(qos: .utility).async {
+            let memory = Int64(os_proc_available_memory())
+            let disk = (try? URL.applicationSupportDirectory.resourceValues(
+                forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+            DispatchQueue.main.async { self.client.measured(memory: memory, disk: disk) }
+        }
     }
 
     func requestMicrophone() {

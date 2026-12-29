@@ -15,6 +15,7 @@ interface MobilePlatform {
     fun localized(key: String, language: String): String
     fun preference(key: String): String?
     fun save(key: String, value: String)
+    fun measureSpace() {}
     fun requestMicrophone()
     fun beginAudio(): Boolean
     fun endAudio()
@@ -35,6 +36,7 @@ interface MobilePlatform {
 class ModelAsset internal constructor(model: SpeechModel) {
     val id = model.id
     val url = model.url
+    val parts = model.parts
     val files = model.files.toList()
     val sha256 = model.sha256
     val bytes = model.archiveBytes
@@ -53,10 +55,12 @@ internal enum class Stage { Idle, Recording, Decoding }
 
 class MobileClient internal constructor(
     internal val platform: MobilePlatform,
-    private val load: (SpeechModel, String) -> SpeechEngine,
+    private val load: (SpeechModel, String, String) -> SpeechEngine,
     private val scope: CoroutineScope = MainScope(),
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    internal var space by mutableStateOf(DeviceSpace())
+    fun measured(memory: Long, disk: Long) { space = DeviceSpace(memory, disk) }
     val assets = SpeechModel.entries.map(::ModelAsset)
     internal val installations = mutableStateMapOf<SpeechModel, Installation>()
     private var preferred by mutableStateOf(platform.preference("model"))
@@ -79,7 +83,18 @@ class MobileClient internal constructor(
     private var input: Channel<FloatArray>? = null
     private var recognition: Job? = null
     private val engineLock = Mutex()
-    private var cached: Pair<SpeechModel, SpeechEngine>? = null
+    private var cached: Pair<Pair<SpeechModel, String>, SpeechEngine>? = null
+    internal var preferences by mutableStateOf(speechPreferences(platform.preference("speechLanguages"),
+        platform.preference("speechDefault") ?: "en"))
+        private set
+    private var selectedCode by mutableStateOf(platform.preference("speechCode"))
+    internal fun activeCode(model: SpeechModel) =
+        selectedCode?.takeIf { model.id == preferred && it in model.codes } ?: model.preferredCode(preferences)
+
+    internal fun changePreferences(codes: List<String>) {
+        preferences = speechPreferences(codes.joinToString(","), preferences.first())
+        platform.save("speechLanguages", preferences.joinToString(","))
+    }
 
     // A standby session can contain several recordings. Keep at most one
     // decoder resident and never destroy it during an in-flight native call.
@@ -92,10 +107,11 @@ class MobileClient internal constructor(
         scope.launch(worker) { engineLock.withLock { releaseEngine() } }
     }
 
-    private fun engine(model: SpeechModel, path: String): SpeechEngine {
-        cached?.let { if (it.first == model) return it.second }
+    private fun engine(model: SpeechModel, path: String, code: String): SpeechEngine {
+        val key = model to code
+        cached?.let { if (it.first == key) return it.second }
         releaseEngine()
-        return load(model, path).also { cached = model to it }
+        return load(model, path, code).also { cached = key to it }
     }
 
     private var sampleCount = 0L
@@ -127,13 +143,16 @@ class MobileClient internal constructor(
         installations[model] = Installation(path, percent.takeIf { it >= 0 }, failure)
     }
 
-    internal fun select(model: SpeechModel) {
+    internal fun select(model: SpeechModel, code: String = model.preferredCode(preferences)) {
+        require(code in model.codes)
+        selectedCode = code
+        platform.save("speechCode", code)
         preferred = model.id
         platform.save("model", model.id)
     }
 
-    internal fun fetch(model: SpeechModel) {
-        select(model)
+    internal fun fetch(model: SpeechModel, code: String = model.preferredCode(preferences)) {
+        select(model, code)
         installations[model] = Installation(progress = 0)
         platform.download(assets[model.ordinal])
     }
@@ -159,6 +178,7 @@ class MobileClient internal constructor(
             notice = t("mic_failed")
             return
         }
+        val code = activeCode(model)
         val channel = Channel<FloatArray>(384)
         input = channel
         sampleCount = 0
@@ -170,7 +190,7 @@ class MobileClient internal constructor(
                 val text = withContext(worker) {
                     engineLock.withLock {
                         try {
-                            engine(model, path).recognize(channel) { partial ->
+                            engine(model, path, code).recognize(channel) { partial ->
                                 scope.launch {
                                     if (input === channel) preview = partial
                                 }

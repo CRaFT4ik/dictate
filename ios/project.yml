@@ -59,6 +59,8 @@ targets:
     dependencies:
       - target: DictateKeyboard
         embed: true
+      - framework: Vendor/DictateASR.xcframework
+        embed: false
       - framework: Vendor/sherpa-onnx.xcframework
         embed: false
       - framework: Vendor/ios-onnxruntime/onnxruntime.xcframework

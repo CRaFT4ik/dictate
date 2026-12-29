@@ -27,6 +27,8 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.ModelStore
+import ru.er_log.dictate.feature.models.LanguageChoices
+import ru.er_log.dictate.feature.models.speechLabels
 import ru.er_log.dictate.feature.home.ui.VoiceRibbon
 import ru.er_log.dictate.feature.models.DownloadCards
 import ru.er_log.dictate.feature.models.rememberModelJobs
@@ -130,7 +132,9 @@ private fun SetupProgress(completed: List<Boolean>, current: Int) {
 internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
     val vm = koinViewModel<PermissionsViewModel>()
     val state by vm.uiState.collectAsStateWithLifecycle()
-    val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
+    val store = koinInject<ModelStore>()
+    val library by store.library.collectAsStateWithLifecycle()
+    val choices by store.languages.collectAsStateWithLifecycle()
     val grant = rememberPermissionRequest(vm)
     val colors = MaterialTheme.colorScheme
     val jobs = rememberModelJobs()
@@ -176,6 +180,7 @@ internal fun SetupScreen(models: () -> Unit, finish: () -> Unit) {
                             else -> R.string.overlay_tap_hint
                         }),
                             style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                        if (index == 0) LanguageChoices(speechLabels(), choices, store::setLanguages)
                         Button(onClick = {
                             when {
                                 permission != null -> grant(permission)

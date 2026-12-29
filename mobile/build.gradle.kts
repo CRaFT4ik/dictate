@@ -16,7 +16,7 @@ kotlin {
     if (System.getProperty("os.name").startsWith("Mac")) {
         listOf(iosArm64(), iosSimulatorArm64(), iosX64()).forEach { target ->
             target.compilations.getByName("main").cinterops.create("sherpa") {
-                includeDirs("../ios/Vendor/sherpa-onnx.xcframework/Headers")
+                includeDirs("../ios/Vendor/sherpa-onnx.xcframework/Headers", "../native")
             }
             target.binaries.framework {
                 baseName = "DictateKit"

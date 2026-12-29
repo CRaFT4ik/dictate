@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
+import ru.er_log.dictate.core.models.label
 import ru.er_log.dictate.core.models.progressLabel
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
@@ -56,7 +57,8 @@ internal fun DownloadCards(onClick: () -> Unit, jobs: Map<SpeechModel, WorkInfo>
                     Column(Modifier.fillMaxWidth().animateContentSize().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(model.language + " · " + model.title, Modifier.weight(1f),
+                            val code = job.progress.getString("language") ?: model.codes.first()
+                            Text(model.label(code) + " · " + model.title, Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleSmall)
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.models_title))
                         }

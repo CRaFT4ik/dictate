@@ -24,6 +24,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import android.app.ActivityManager
 import org.koin.compose.koinInject
 import ru.er_log.dictate.R
 import ru.er_log.dictate.core.models.*
@@ -32,7 +35,7 @@ import ru.er_log.dictate.core.models.*
 internal fun ModelShortcut(onClick: () -> Unit, downloading: Boolean, modifier: Modifier = Modifier) {
     val library by koinInject<ModelStore>().library.collectAsStateWithLifecycle()
     ModelLink(library.active, stringResource(R.string.models_title),
-        stringResource(if (downloading) R.string.model_loading else R.string.model_choose), onClick, modifier)
+        stringResource(if (downloading) R.string.model_loading else R.string.model_choose), onClick, modifier, library.code)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,10 +49,25 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
     var deleting by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
     var pending by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
     val jobs = rememberModelJobs()
+    val space by produceState(DeviceSpace(), library.installed) {
+        value = withContext(Dispatchers.IO) {
+            val info = ActivityManager.MemoryInfo()
+            context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+            DeviceSpace((info.availMem - info.threshold).coerceAtLeast(1L), store.root.usableSpace)
+        }
+    }
+    val resources = ResourceLabels(mapOf(
+        Capacity.Disk to stringResource(R.string.capacity_disk),
+        Capacity.Memory to stringResource(R.string.capacity_memory),
+        Capacity.Tight to stringResource(R.string.capacity_tight),
+        Capacity.Fits to stringResource(R.string.capacity_fits),
+        Capacity.Unknown to stringResource(R.string.capacity_unknown)),
+        stringResource(R.string.capacity_plan), stringResource(R.string.capacity_ram), stringResource(R.string.capacity_no_ram))
     var requested by rememberSaveable { mutableStateOf<SpeechModel?>(null) }
-    fun download(model: SpeechModel) {
+    var pendingCode by rememberSaveable { mutableStateOf("") }
+    fun download(model: SpeechModel, code: String) {
         if (fromSetup) requested = model
-        work.download(model)
+        work.download(model, code)
     }
     val queued = requested?.let { model ->
         model in library.installed || jobs?.get(model)?.state?.isFinished == false
@@ -62,7 +80,7 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Android allows foreground work even when notifications are declined.
-        pending?.let { download(it) }
+        pending?.let { download(it, pendingCode) }
         pending = null
     }
 
@@ -73,25 +91,23 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
             }
         })
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(stringResource(R.string.model_help), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (jobs == null) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                return@Column
-            }
-            SpeechModel.entries.forEach { model ->
-                ModelCard(model, library, jobs[model],
+        val choices by store.languages.collectAsStateWithLifecycle()
+        if (jobs == null) {
+            LinearProgressIndicator(Modifier.padding(padding).fillMaxWidth())
+        } else {
+            SpeechCatalog(speechLabels(), choices, store::setLanguages, library.installed,
+                library.active, library.code, Modifier.fillMaxSize().padding(padding)) { model, code, selectCode ->
+                ModelCard(model, code, selectCode, space, resources, library, jobs[model],
                     download = {
                         if (Build.VERSION.SDK_INT >= 33 &&
                             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                             pending = model
+                            pendingCode = code
                             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else download(model)
+                        } else download(model, code)
                     },
                     cancel = { work.cancelUniqueWork(model.workName) },
-                    activate = { scope.launch { store.activate(model) } },
+                    activate = { scope.launch { store.activate(model, code); if (fromSetup) onBack() } },
                     delete = { deleting = model })
             }
         }
@@ -118,17 +134,17 @@ internal fun ModelsScreen(fromSetup: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun ModelCard(
-    model: SpeechModel, library: Library, job: WorkInfo?,
+    model: SpeechModel, code: String, selectCode: (String) -> Unit, space: DeviceSpace, resources: ResourceLabels, library: Library, job: WorkInfo?,
     download: () -> Unit, cancel: () -> Unit, activate: () -> Unit, delete: () -> Unit,
 ) {
-    val active = library.active == model
+    val active = library.active == model && library.code == code
     val installed = model in library.installed
     val context = LocalContext.current
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
     val archive = size(model.archiveBytes)
     val failure = job?.takeIf { it.state == WorkInfo.State.FAILED }?.let { stringResource(it.failureMessage()) }
     ModelPanel(
-        model, active, installed, stringResource(R.string.model_size, size(model.diskBytes)),
+        model, code, selectCode, space, resources, active, installed, stringResource(R.string.model_size, size(model.diskBytes)),
         stringResource(R.string.model_active), stringResource(R.string.model_activate),
         stringResource(R.string.model_delete),
         if (failure != null) stringResource(R.string.model_retry) else stringResource(R.string.model_download, archive),
@@ -138,3 +154,14 @@ private fun ModelCard(
         } else null,
     )
 }
+
+@Composable
+internal fun speechLabels() = SpeechLabels(
+    stringResource(R.string.speech_main),
+    stringResource(R.string.speech_extra),
+    stringResource(R.string.speech_find),
+    stringResource(R.string.speech_all),
+    stringResource(R.string.speech_installed),
+    stringResource(R.string.speech_done),
+    stringResource(R.string.speech_empty),
+)

@@ -8,7 +8,7 @@ import ru.er_log.dictate.core.i18n.InterfaceLanguage
 class SessionTest {
     private val host = TestPlatform()
     private val calls = mutableListOf<Int>()
-    private val client = MobileClient(host, { _, _ ->
+    private val client = MobileClient(host, { _, _, _ ->
         object : PhraseSpeech() {
             override fun infer(samples: FloatArray): Hypothesis {
                 calls += samples.size
@@ -28,7 +28,7 @@ class SessionTest {
         install()
         assertEquals(InterfaceLanguage.System, client.language)
         client.chooseLanguage(InterfaceLanguage.Tatar)
-        val restored = MobileClient(host, { _, _ -> error("Must not load a model") },
+        val restored = MobileClient(host, { _, _, _ -> error("Must not load a model") },
             CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined)
         assertEquals(InterfaceLanguage.Tatar, restored.language)
         assertEquals("tt", restored.t("interface_language"))

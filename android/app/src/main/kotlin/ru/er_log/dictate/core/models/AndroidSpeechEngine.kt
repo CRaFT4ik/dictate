@@ -3,9 +3,30 @@ package ru.er_log.dictate.core.models
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
 
-internal fun loadSpeechEngine(model: SpeechModel, dir: File): SpeechEngine = when (model) {
+internal fun loadSpeechEngine(model: SpeechModel, dir: File, code: String): SpeechEngine = when (model) {
     SpeechModel.RU -> RussianEngine(dir)
     SpeechModel.EN -> EnglishEngine(dir)
+    else -> TinyEngine(dir, code)
+}
+
+internal object TinyNative {
+    init { System.loadLibrary("dictate_asr") }
+    external fun open(model: String, vad: String, language: String): Long
+    external fun decode(handle: Long, pcm: FloatArray): ByteArray?
+    external fun close(handle: Long)
+}
+
+private class TinyEngine(dir: File, code: String) : TinySpeech() {
+    private var handle = TinyNative.open(dir.resolve("model.tzf").path,
+        dir.resolve("silero_vad.onnx").path, code).also { check(it != 0L) { "TinyASR load failed" } }
+
+    override fun decode(samples: FloatArray) =
+        checkNotNull(TinyNative.decode(handle, samples)) { "TinyASR inference failed" }.decodeToString()
+
+    override fun close() {
+        TinyNative.close(handle)
+        handle = 0
+    }
 }
 
 private class EnglishEngine(dir: File) : StreamingSpeech() {

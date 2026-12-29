@@ -27,6 +27,8 @@ check_voice() {
     mode=--download
     curl -fsSL --retry 3 https://raw.githubusercontent.com/alphacep/vosk-api/62eff59f481bed86f32c16f0b5748902fee6a8f6/python/example/test.wav -o "$docs/sample.wav"
     echo "dcfea5712c43a43ba7ae8083afb39d36993e5a69c46e88b68aaa72b65cb615bb  $docs/sample.wav" | shasum -a 256 -c -
+  elif [[ "$model" == tinyasr-* ]]; then
+    mode=--download
   else
     # Match the durable state after a process exit during extraction.
     local pending="$models/.pending-$model.tar.bz2"
@@ -36,12 +38,12 @@ check_voice() {
     tar xjOf "$pending" "$model/test_wavs/example.wav" > "$docs/sample.wav"
     echo "d8aaaa18a5098d7c6de0595ae7ac1e64cacd0d4022af3595213bdaf23be77e69  $docs/sample.wav" | shasum -a 256 -c -
   fi
-  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -setup done -AppleLanguages '(ru)'
+  xcrun simctl launch "$udid" "$id" --check-voice "$mode" -model "$model" -speechCode "${3:-en}" -setup done -AppleLanguages '(ru)'
   for ((n=0;n<360;n++)); do
     [[ -e "$docs/result.txt" ]] && break
     sleep 1
   done
-  xcrun simctl io "$udid" screenshot "build/$expected.png"
+  xcrun simctl io "$udid" screenshot "build/${4:-$expected}.png"
   if ! grep -iq "^Note: .*$expected" "$docs/result.txt"; then
     tail -n 10 "$container/Library/Caches/Dictate.log" || true
     cat "$docs/result.txt" || true
@@ -53,7 +55,8 @@ check_voice() {
   if [[ "$expected" == zero ]]; then rm "$docs/sample.wav"; fi
 }
 check_voice sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-480ms-int8 zero
-check_voice sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 похвал
+check_voice sherpa-onnx-nemo-transducer-punct-giga-am-v3-russian-2025-12-16 похвал ru
+check_voice tinyasr-en-ru-uk похвал ru tinyasr
 
 # Relaunch against the installed model. A separate foreground app issues
 # the stop command and must receive one result and replace its selection.

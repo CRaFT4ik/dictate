@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ru.er_log.dictate.core.theme.*
+import ru.er_log.dictate.core.models.label
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.semantics.*
 import ru.er_log.dictate.feature.home.ui.*
@@ -93,7 +94,7 @@ private fun Home(c: MobileClient, settings: () -> Unit, models: () -> Unit) {
         status = when {
             c.recording -> c.t("listening")
             c.stage == Stage.Decoding -> c.t("working")
-            c.active != null && c.microphone -> c.active!!.language
+            c.active != null && c.microphone -> c.active!!.let { it.label(c.activeCode(it)) }
             else -> c.t("setup")
         },
         settingsLabel = c.t("settings_title"),

@@ -15,9 +15,27 @@ fun feed(client: MobileClient, bytes: NSData) {
     client.audio(samples)
 }
 
-internal fun loadAppleEngine(model: SpeechModel, path: String): SpeechEngine = when (model) {
+internal fun loadAppleEngine(model: SpeechModel, path: String, code: String): SpeechEngine = when (model) {
     SpeechModel.EN -> English(path)
     SpeechModel.RU -> Russian(path)
+    else -> TinyEngine(path, code)
+}
+
+private class TinyEngine(path: String, language: String) : TinySpeech() {
+    private var handle: COpaquePointer? = checkNotNull(
+        dictate_open("$path/model.tzf", "$path/silero_vad.onnx", language)
+    ) { "TinyASR load failed" }
+
+    override fun decode(samples: FloatArray) = samples.usePinned {
+        checkNotNull(dictate_decode(handle, it.addressOf(0), samples.size.toULong())) {
+            "TinyASR inference failed"
+        }.toKString()
+    }
+
+    override fun close() {
+        dictate_close(handle)
+        handle = null
+    }
 }
 
 private class English(dir: String) : StreamingSpeech() {

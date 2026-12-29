@@ -10,14 +10,32 @@ plugins {
 
 val licenseDir = layout.buildDirectory.dir("generated/licenseAssets")
 val licenseAssets by tasks.registering(Sync::class) {
-    from(rootProject.file("../LICENSE"), rootProject.file("../LICENSE-APACHE-2.0.txt"))
+    from(rootProject.file("../LICENSE"), rootProject.file("../THIRD-PARTY-NOTICES.txt"), rootProject.file("../LICENSE-APACHE-2.0.txt"))
     into(licenseDir)
 }
 
 tasks.named("preBuild") { dependsOn(licenseAssets) }
 
+val tinyLibs = layout.buildDirectory.dir("generated/tinyasr")
+val buildTinyAsr by tasks.registering(Exec::class) {
+    val source = rootProject.file("../native")
+    inputs.files(fileTree(source) { include("*.rs", "*.py", "*.h", "*.c") })
+    outputs.dir(tinyLibs)
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    doFirst {
+        val ndk = System.getenv("ANDROID_NDK_HOME")?.let(::file)
+            ?: sdk.get().asFile.resolve("ndk").listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+            ?: error("Install Android NDK r28+ to build TinyASR")
+        commandLine(if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3",
+            source.resolve("build.py"), "android", "--ndk", ndk, "--output", tinyLibs.get().asFile)
+    }
+}
+
+tasks.named("preBuild") { dependsOn(buildTinyAsr) }
+
 android {
     sourceSets.getByName("main").assets.srcDir(licenseDir)
+    sourceSets.getByName("main").jniLibs.srcDir(tinyLibs)
 
     namespace = "ru.er_log.dictate"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -76,13 +94,17 @@ val prepareSherpa by tasks.registering {
     inputs.property("sha256", digest)
     outputs.file(sherpaAar)
     doLast {
+        fun valid(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data)
+            .joinToString("") { "%02x".format(it) } == digest
+        val archive = sherpaAar.get().asFile
+        if (archive.isFile && valid(archive.readBytes())) return@doLast
         val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/$sherpaFile")
         val bytes = url.toURL().openConnection().apply {
             connectTimeout = 30_000
             readTimeout = 90_000
         }.getInputStream().use { it.readBytes() }
-        check(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } == digest)
-        sherpaAar.get().asFile.writeBytes(bytes)
+        check(valid(bytes))
+        archive.writeBytes(bytes)
     }
 }
 
