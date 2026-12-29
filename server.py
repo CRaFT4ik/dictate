@@ -19,7 +19,10 @@ def create_app(recognizer, model_name, filters):
 
     @app.get("/health")
     def health():
-        return jsonify(ready=True, backend=recognizer.backend, model=model_name)
+        info = dict(ready=True, backend=recognizer.backend, model=model_name)
+        if recognizer.backend in ("tinyasr", "multilingual", "whisper"):
+            info["language"] = recognizer.speech
+        return jsonify(info)
 
     @app.post("/transcribe")
     def transcribe():

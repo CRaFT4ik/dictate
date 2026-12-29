@@ -100,6 +100,21 @@ def test_gpu_fallback(monkeypatch):
     assert engine._gpu_for("gigaam", True)
 
 
+def test_remote_client_checks_language_within_a_single_tinyasr_pack(monkeypatch):
+    import requests
+    from dictation import remote
+
+    server = create_app(SimpleNamespace(backend="tinyasr", speech="ru"), "en-ru-uk", None)
+    health = server.test_client().get("/health").json
+    assert health["language"] == "ru"
+    response = SimpleNamespace(raise_for_status=lambda: None, json=lambda: health)
+    monkeypatch.setattr(remote, "ensure_deps", lambda *_: None)
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: response)
+    assert callable(remote.connect("tinyasr", "en-ru-uk", "ru"))
+    with pytest.raises(RuntimeError, match="server.py"):
+        remote.connect("tinyasr", "en-ru-uk", "en")
+
+
 def test_android_contract():
     model = SimpleNamespace(backend="sherpa", recognize=lambda audio: "Спасибо за просмотр! Реальный текст.")
     client = create_app(model, "test", HallucinationFilter(HALLUC_FILE)).test_client()

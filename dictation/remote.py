@@ -7,9 +7,10 @@ import time
 
 from .dependencies import ensure_deps
 from .settings import ROOT
+from .i18n import t
 
 
-def connect(backend, model_name):
+def connect(backend, model_name, speech=None):
     ensure_deps([("requests", "requests")], "client")
     import requests
     from wav_utils import encode_wav
@@ -25,6 +26,8 @@ def connect(backend, model_name):
             if health.get("ready"):
                 if (health.get("backend"), health.get("model")) != (backend, model_name):
                     raise RuntimeError("The running server uses a different model. Restart server.py.")
+                if speech and "language" in health and health["language"] != speech:
+                    raise RuntimeError(t("server_language", actual=health["language"], wanted=speech))
                 break
         except requests.ConnectionError:
             if process is None:

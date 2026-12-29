@@ -30,7 +30,7 @@ def running_server(tmp_path_factory):
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     env = dict(os.environ, DICTATE_HOME=str(home), DICTATE_PORT=str(port),
-               DICTATE_HOST="127.0.0.1", HF_HUB_OFFLINE="1", DICTATE_FORCE_CPU="1")
+               DICTATE_HOST="127.0.0.1", DICTATE_LANG="en", HF_HUB_OFFLINE="1", DICTATE_FORCE_CPU="1")
     server = Path(__file__).resolve().parents[1] / "server.py"
     proc = subprocess.Popen([sys.executable, str(server)], env=env)
     try:
@@ -40,7 +40,7 @@ def running_server(tmp_path_factory):
                 pytest.fail(f"server.py exited with code {proc.returncode}")
             try:
                 health = requests.get(url + "/health", timeout=2).json()
-                assert health == {"ready": True, "backend": "whisper", "model": "large-v3-turbo"}
+                assert health == {"ready": True, "backend": "whisper", "model": "large-v3-turbo", "language": "en"}
                 break
             except requests.ConnectionError:
                 time.sleep(0.5)

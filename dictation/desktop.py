@@ -11,7 +11,7 @@ import numpy as np
 import sounddevice as sd
 
 from . import engine
-from .catalog import MODELS, BACKENDS, languages, select_language
+from .catalog import MODELS, BACKENDS, MULTILINGUAL, NAMES, WHISPER, languages, select_language
 from .console import console_focused, show_tray_console
 from .filtering import HallucinationFilter
 from .i18n import UI_LANG, t
@@ -105,7 +105,28 @@ def model_label(backend, model_name):
     return f"Whisper {model_name}"
 
 
-def select_model_backend():
+def _choose_number(items, default=0):
+    # The global key listener does not consume stdin. Mixing it with input()
+    # could prepend the model shortcut to the next answer.
+    for index, label in enumerate(items, 1):
+        print(f"  [{index}] {label}")
+    print(t("number_prompt", number=default + 1))
+    digits = ""
+    while True:
+        key = inputs.read_key()
+        if key == "enter":
+            choice = int(digits) - 1 if digits else default
+            if 0 <= choice < len(items):
+                return choice
+            digits = ""
+            print(t("number_prompt", number=default + 1))
+        elif key == "backspace":
+            digits = digits[:-1]
+        elif key and key.isdecimal() and len(key) == 1:
+            digits = (digits + key)[:len(str(len(items))) + 1]
+
+
+def select_model_backend(preferences=()):
     print("\n" + "=" * 60)
     print(t("model_title"))
     print("=" * 60)
@@ -113,11 +134,11 @@ def select_model_backend():
     print()
     print(t("model_gigaam"))
     print()
-    print(t("model_whisper"))
+    print(t("model_whisper", count=len(WHISPER)))
     # Without a GPU Whisper is barely faster than speaking. Say so.
     print(t("model_whisper_gpu") if engine.has_nvidia_gpu() else t("model_whisper_cpu"))
     print()
-    print("  [4] GigaAM Multilingual v2 · 21")
+    print("  [4] GigaAM Multilingual v2 · " + t("model_languages", count=len(MULTILINGUAL)))
     print("  [5] TinyASR · INT4")
     print(t("model_prompt"))
 
@@ -131,11 +152,12 @@ def select_model_backend():
 
         if ev == "5":
             packs = [item for item in MODELS.values() if item[0] == "tinyasr"]
-            for i, (_, name, label) in enumerate(packs, 1):
-                print(f"  [{i}] {label} · {', '.join(languages('tinyasr', name))}")
-            choice = input("TinyASR > ").strip()
-            if choice.isdecimal() and 1 <= int(choice) <= len(packs):
-                return packs[int(choice)-1][:2]
+            priority = {code: i for i, code in enumerate(preferences)}
+            packs.sort(key=lambda item: min(priority.get(code, len(priority))
+                                            for code in languages(*item[:2])))
+            labels = [", ".join(NAMES[code] for code in languages(backend, name))
+                      for backend, name, _ in packs]
+            return packs[_choose_number(labels)][:2]
         if ev in MODELS:
             backend, model_name, label = MODELS[ev]
             print(t("model_chosen", label=label))
@@ -145,7 +167,7 @@ def select_model_backend():
                 if confirm == "enter":
                     return backend, model_name
                 if confirm == "esc":
-                    return select_model_backend()
+                    return select_model_backend(preferences)
 
 
 # Upstream only reconfigures through command-line flags, which a user who
@@ -241,17 +263,19 @@ def load_or_setup_config():
         print(t("cfg_model", label=model_label(backend, model_name)))
     else:
         show_tray_console()
-        backend, model_name = select_model_backend()
+        preferences = cfg.get("speech_languages") or [LANGUAGE or UI_LANG]
+        backend, model_name = select_model_backend(preferences)
         cfg.pop("speech_language", None)
-        if backend in ("tinyasr", "multilingual"):
-            codes = languages(backend, model_name)
+        if backend in ("tinyasr", "multilingual", "whisper"):
+            codes = list(languages(backend, model_name))
+            if backend != "tinyasr":
+                codes.insert(0, "auto")
             default = select_language(backend, model_name, None)
-            print(" · ".join(codes))
-            while True:
-                requested = input(f"[{default}] > ").strip() or default
-                if requested in codes or requested == default:
-                    cfg["speech_language"] = requested
-                    break
+            if backend == "tinyasr":
+                default = next((code for code in preferences if code in codes), default)
+            labels = [t("lang_auto") if code == "auto" else f"{NAMES[code]} · {code}" for code in codes]
+            selected = _choose_number(labels, codes.index(default)) if len(codes) > 1 else 0
+            cfg["speech_language"] = codes[selected]
 
     new_cfg = {**cfg, "keys": hotkey_cfg["keys"], "backend": backend, "model_name": model_name}
     CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -259,7 +283,7 @@ def load_or_setup_config():
         json.dump(new_cfg, f, ensure_ascii=False, indent=2)
 
     time.sleep(0.3)
-    return hotkey_cfg, backend, model_name
+    return hotkey_cfg, backend, model_name, cfg.get("speech_language")
 
 
 def _clipboard_snapshot():
@@ -485,18 +509,18 @@ def record_streaming(hotkey_cfg, recognize, halluc_filter):
 # ======================== START =============================
 
 def main(*, remote=False):
-    hotkey_cfg, backend, name = load_or_setup_config()
+    hotkey_cfg, backend, name, configured = load_or_setup_config()
+    speech = select_language(backend, name, configured)
+    if backend in ("tinyasr", "multilingual", "whisper"):
+        print(t("lang_line", lang=NAMES.get(speech, t("lang_auto"))))
     if remote:
         from .remote import connect
-        recognize = connect(backend, name)
+        recognize = connect(backend, name, speech)
         halluc_filter = None  # The server already filtered this transcription.
     else:
         halluc_filter = HallucinationFilter(HALLUC_FILE)
-        speech = json.loads(CONFIG_FILE.read_text(encoding="utf-8")).get("speech_language")
         recognizer = engine.load_model(backend, name, speech=speech, gpu=True if "--gpu" in sys.argv else None)
         recognize = recognizer.recognize
-        if backend == "whisper":
-            print(t("lang_line", lang=recognizer.speech or t("lang_auto")))
         if backend == "gigaam" and recognizer.device == "cpu" and engine.has_nvidia_gpu():
             print(t("cpu_notice"))
 
