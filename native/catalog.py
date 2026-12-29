@@ -19,6 +19,7 @@ def generate():
         label = "TINY_" + name.upper().replace("-", "_")
         args = ", ".join(map(quote, langs))
         lines.append(f'    {label}("{name}", {size}, {raw}, "{digest}", {2200+i}, listOf({args}))')
+    lid_size, lid_raw, lid_sha, _ = manifest["LID"]
     vad_size, vad_raw, vad_sha, _ = manifest["VAD"]
     start, body = source.read_text(encoding="utf-8").split("    // Generated packs\n")
     tail = body.split("    // End packs\n")[1]
@@ -30,6 +31,9 @@ def generate():
 package ru.er_log.dictate.core.models
 
 const val TINY_URL = "https://raw.githubusercontent.com/dkaraush/tinyasr/{manifest['REVISION']}/models"
+const val LID_SIZE = {lid_size}L
+const val LID_DISK = {lid_raw}L
+const val LID_HASH = "{lid_sha}"
 const val VAD_SIZE = {vad_size}L
 const val VAD_DISK = {vad_raw}L
 const val VAD_HASH = "{vad_sha}"

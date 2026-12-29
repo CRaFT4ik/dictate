@@ -3,6 +3,8 @@ Each tuple records gzip bytes, raw bytes, both SHA-256 digests and Models.langs(
 Run native/catalog.py after editing this manifest to refresh the KMP catalog.
 """
 REVISION = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+LID = (3878012, 4443098, "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79",
+       "fd4535843d26625a3267b5ca269e145007c62188da718672930bb409653e64bc")
 VAD = (1936861, 2204103, "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31")
 PACKS = {
     "en-ru-uk": (33400935, 38257705, "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53", "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69", ('en', 'ru', 'uk')),

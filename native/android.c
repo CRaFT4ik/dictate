@@ -17,6 +17,18 @@ JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jobject obj, jstring asr, jstring
     return (jlong)(intptr_t)decoder;
 }
 
+JNIEXPORT jboolean JNICALL JNI(addLanguage)(JNIEnv *env, jobject obj, jlong handle, jstring lid, jstring asr, jstring lang) {
+    const char *d = (*env)->GetStringUTFChars(env, lid, NULL);
+    if (!d) return JNI_FALSE;
+    const char *a = (*env)->GetStringUTFChars(env, asr, NULL);
+    const char *l = a ? (*env)->GetStringUTFChars(env, lang, NULL) : NULL;
+    int ok = l && dictate_add_language((void *)(intptr_t)handle, d, a, l);
+    if (l) (*env)->ReleaseStringUTFChars(env, lang, l);
+    if (a) (*env)->ReleaseStringUTFChars(env, asr, a);
+    (*env)->ReleaseStringUTFChars(env, lid, d);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT jbyteArray JNICALL JNI(decode)(JNIEnv *env, jobject obj, jlong handle, jfloatArray samples) {
     jsize n = (*env)->GetArrayLength(env, samples);
     jfloat *pcm = (*env)->GetFloatArrayElements(env, samples, NULL);
