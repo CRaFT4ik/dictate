@@ -2,12 +2,18 @@ import Foundation
 import DictateKit
 import UserNotifications
 
+// URLSession invokes all delegate methods on the main queue. Only unpacking
+// runs off that queue. Each model can have one transfer or one installation.
 final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     private let client: MobileClient
     private let root = URL.applicationSupportDirectory.appendingPathComponent("Models")
     private var jobs: [String: URLSessionDownloadTask] = [:]
-    private var outstanding = 0
-    var backgroundCompletion: (() -> Void)?
+    private var installing: Set<String> = []
+    private var installed: Set<String> = []
+    private var lastPercent: [String: Int32] = [:]
+    private var restoring = true
+    private var cancelledDuringRestore: Set<Int> = []
+    private var backgroundCompletion: (() -> Void)?
     private var finishedEvents = false
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: Bundle.main.bundleIdentifier! + ".models")
@@ -28,93 +34,150 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         } catch { Journal.write("Model storage: \(error)") }
         for asset in client.assets {
             let path = root.appendingPathComponent(asset.id)
+            let file = archive(asset.id)
             if asset.files.allSatisfy({ FileManager.default.fileExists(atPath: path.appendingPathComponent($0).path) }) {
+                installed.insert(asset.id)
                 client.installation(id: asset.id, path: path.path, percent: -1, failure: nil)
+                try? FileManager.default.removeItem(at: file)
+            } else if FileManager.default.fileExists(atPath: file.path) {
+                install(asset)
             }
         }
         session.getAllTasks { tasks in
             DispatchQueue.main.async {
-                for case let task as URLSessionDownloadTask in tasks {
-                    guard let id = task.taskDescription, self.jobs[id] == nil, task.state == .running else { continue }
-                    self.jobs[id] = task
+                for case let task as URLSessionDownloadTask in tasks where task.state == .running {
                     self.progress(task)
                 }
+                self.restoring = false
+                self.cancelledDuringRestore.removeAll()
             }
         }
     }
 
+    private func archive(_ id: String) -> URL {
+        root.appendingPathComponent(".pending-" + id + ".tar.bz2")
+    }
+
+    func isBusy(_ id: String) -> Bool { jobs[id] != nil || installing.contains(id) }
+
     func download(_ asset: ModelAsset) {
-        guard jobs[asset.id] == nil, let url = URL(string: asset.url) else { return }
+        guard !isBusy(asset.id), !installed.contains(asset.id), let url = URL(string: asset.url) else { return }
         if let available = try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             .volumeAvailableCapacityForImportantUsage, available < asset.bytes + asset.disk {
             client.installation(id: asset.id, path: nil, percent: -1, failure: "model_storage")
             return
         }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         let task = session.downloadTask(with: url)
         task.taskDescription = asset.id
         jobs[asset.id] = task
         task.resume()
+        progress(task)
     }
 
     func cancel(_ id: String) {
-        jobs.removeValue(forKey: id)?.cancel()
+        guard let task = jobs.removeValue(forKey: id) else { return }
+        if restoring { cancelledDuringRestore.insert(task.taskIdentifier) }
+        task.cancel()
+        lastPercent[id] = nil
         client.installation(id: id, path: nil, percent: -1, failure: nil)
     }
 
     func remove(_ id: String) -> Bool {
-        guard client.assets.contains(where: { $0.id == id }), jobs[id] == nil else { return false }
-        do { try FileManager.default.removeItem(at: root.appendingPathComponent(id)); return true }
-        catch { Journal.write("Remove: \(error)"); return false }
+        guard installed.contains(id), !isBusy(id) else { return false }
+        do {
+            try FileManager.default.removeItem(at: root.appendingPathComponent(id))
+            installed.remove(id)
+            return true
+        } catch { Journal.write("Remove: \(error)"); return false }
+    }
+
+    // A background transfer may deliver its final callback before getAllTasks.
+    // Once restored, ignore late events from a cancelled or superseded task.
+    private func owner(_ task: URLSessionDownloadTask) -> ModelAsset? {
+        guard let id = task.taskDescription, let asset = client.assets.first(where: { $0.id == id }),
+              !installing.contains(id), !installed.contains(id) else { return nil }
+        if let current = jobs[id] {
+            guard current.taskIdentifier == task.taskIdentifier else { return nil }
+        } else {
+            guard restoring, !cancelledDuringRestore.contains(task.taskIdentifier), task.state != .canceling else { return nil }
+            jobs[id] = task
+        }
+        return asset
     }
 
     private func progress(_ task: URLSessionDownloadTask) {
-        guard let id = task.taskDescription, let asset = client.assets.first(where: { $0.id == id }) else { return }
-        client.installation(id: id, path: nil, percent: Int32(min(99, max(0, task.countOfBytesReceived * 100 / asset.bytes))), failure: nil)
+        guard let asset = owner(task) else { return }
+        let percent = Int32(min(99, max(0, task.countOfBytesReceived * 100 / asset.bytes)))
+        guard lastPercent[asset.id] != percent else { return }
+        lastPercent[asset.id] = percent
+        client.installation(id: asset.id, path: nil, percent: percent, failure: nil)
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) { progress(downloadTask) }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let id = task.taskDescription, let error, (error as NSError).code != NSURLErrorCancelled else { return }
+    private func failed(_ id: String, _ error: Error) {
         jobs[id] = nil
+        lastPercent[id] = nil
         Journal.write("Download: \(error)")
         client.installation(id: id, path: nil, percent: -1, failure: "model_network")
     }
 
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error, (error as NSError).code != NSURLErrorCancelled,
+              let download = task as? URLSessionDownloadTask, let asset = owner(download) else { return }
+        failed(asset.id, error)
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let id = downloadTask.taskDescription, let asset = client.assets.first(where: { $0.id == id }) else { return }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        guard let asset = owner(downloadTask) else { return }
         do {
             guard (downloadTask.response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            try FileManager.default.moveItem(at: location, to: file)
+            // The URLSession location expires when this delegate method returns.
+            // Retain the archive for verification across suspension or process termination.
+            try FileManager.default.moveItem(at: location, to: archive(asset.id))
         } catch {
-            jobs[id] = nil
-            client.installation(id: id, path: nil, percent: -1, failure: "model_network")
+            failed(asset.id, error)
             return
         }
-        outstanding += 1
+        jobs[asset.id] = nil
+        lastPercent[asset.id] = nil
+        install(asset)
+    }
+
+    private func install(_ asset: ModelAsset) {
+        let id = asset.id
+        guard installing.insert(id).inserted else { return }
+        let file = archive(id)
         client.installation(id: id, path: nil, percent: 100, failure: nil)
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            defer { try? FileManager.default.removeItem(at: file) }
             var failure: String?
             do { try Archive.install(file, asset: asset, root: root) }
             catch {
                 Journal.write("Install: \(error)")
-                failure = error is InstallError ? "model_invalid" : "model_error"
+                switch error {
+                case InstallError.storage: failure = "model_storage"
+                case InstallError.invalid: failure = "model_invalid"
+                default: failure = (error as? CocoaError)?.code == .fileWriteOutOfSpace ? "model_storage" : "model_error"
+                }
             }
+            try? FileManager.default.removeItem(at: file)
             DispatchQueue.main.async { [self, failure] in
-                jobs[id] = nil
+                installing.remove(id)
+                if failure == nil { installed.insert(id) }
                 client.installation(id: id, path: failure == nil ? root.appendingPathComponent(id).path : nil, percent: -1, failure: failure)
                 let notice = UNMutableNotificationContent()
                 notice.title = asset.language
                 notice.body = tr(failure ?? "ready")
                 UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: notice, trigger: nil))
-                outstanding -= 1
                 finishIfReady()
             }
         }
+    }
+
+    func handleBackgroundEvents(_ completion: @escaping () -> Void) {
+        backgroundCompletion = completion
+        finishIfReady()
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -123,9 +186,9 @@ final class Models: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     }
 
     private func finishIfReady() {
-        guard finishedEvents, outstanding == 0 else { return }
+        guard finishedEvents, installing.isEmpty, let completion = backgroundCompletion else { return }
         finishedEvents = false
-        backgroundCompletion?()
         backgroundCompletion = nil
+        completion()
     }
 }

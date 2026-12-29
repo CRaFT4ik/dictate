@@ -3,7 +3,7 @@ import UIKit
 import DictateKit
 
 final class Recorder {
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let audio = AVAudioSession.sharedInstance()
     private var generation = UUID()
     private var session = UUID().uuidString
@@ -28,6 +28,8 @@ final class Recorder {
         #else
         let needsMicrophone = true
         #endif
+        // A route change can stop the graph while leaving its tap installed.
+        if installed && !engine.isRunning { closeEngine() }
         if !engine.isRunning && needsMicrophone {
             guard UIApplication.shared.applicationState != .background else { return false }
             session = UUID().uuidString
@@ -98,7 +100,10 @@ final class Recorder {
     func end() {
         armed = false
         converting = true
-        task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.interrupt() }
+        task = UIApplication.shared.beginBackgroundTask { [weak self] in
+            guard let self else { return }
+            if self.result != nil { self.shutdown() } else { self.interrupt() }
+        }
         if request == nil || UserDefaults.standard.string(forKey: "standby") != "true" { closeEngine() }
         publish("processing")
     }
@@ -142,6 +147,7 @@ final class Recorder {
             }
             return
         }
+        if installed && !engine.isRunning { interrupt(); return }
         if let until = standbyUntil, until < Date() { shutdown(); return }
         if armed && Date().timeIntervalSince(startTime) > 1800 { client?.stop(); return }
         if Date().timeIntervalSince(lastBeat) > 0.8 {
@@ -160,8 +166,24 @@ final class Recorder {
     }
 
     func interrupt() {
+        // A completed reply is independent of audio. Give the keyboard its
+        // normal delivery window even if the standby microphone is lost.
+        if result != nil {
+            standbyUntil = nil
+            closeEngine()
+            return
+        }
         if armed || converting { client?.interrupted() }
         shutdown()
+    }
+
+    func resetAudio() {
+        // All nodes and converters from the old media server are invalid.
+        // Release the graph without interacting with its orphaned input tap.
+        generation = UUID()
+        installed = false
+        engine = AVAudioEngine()
+        interrupt()
     }
 
     func closeStandby() {

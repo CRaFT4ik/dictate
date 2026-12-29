@@ -10,21 +10,54 @@ enum SimulatorCheck {
     static let enabled = ProcessInfo.processInfo.arguments.contains("--check-voice")
     private static let docs = URL.documentsDirectory
 
-    static func run(_ client: MobileClient) {
+    static func run(_ client: MobileClient, models: Models) {
         let id = UserDefaults.standard.string(forKey: "model")!
         let asset = client.assets.first { $0.id == id }!
+        if ProcessInfo.processInfo.arguments.contains("--download") {
+            models.download(asset)
+            guard models.isBusy(id) else { return finish("ERROR: download did not start") }
+            models.cancel(id)
+            guard !models.isBusy(id) else { return finish("ERROR: cancelled task retained") }
+            models.download(asset)
+        }
+        guard models.isBusy(id) else { return finish("ERROR: missing transfer or pending archive") }
+        let deadline = Date().addingTimeInterval(240)
+        Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { timer in
+            if deadline < Date() {
+                timer.invalidate()
+                finish("ERROR: download or installation timed out")
+                return
+            }
+            guard !models.isBusy(id) else { return }
+            timer.invalidate()
+            let root = URL.applicationSupportDirectory.appendingPathComponent("Models")
+            let path = root.appendingPathComponent(id)
+            guard asset.files.allSatisfy({ FileManager.default.fileExists(atPath: path.appendingPathComponent($0).path) }),
+                  !FileManager.default.fileExists(atPath: root.appendingPathComponent(".pending-" + id + ".tar.bz2").path),
+                  !FileManager.default.fileExists(atPath: root.appendingPathComponent(".stage-" + id).path) else {
+                return finish("ERROR: incomplete installation or abandoned staging files")
+            }
+            transcribe(client)
+        }
+    }
+
+    private static func transcribe(_ client: MobileClient) {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let root = URL.applicationSupportDirectory.appendingPathComponent("Models")
-                try Archive.install(docs.appendingPathComponent("model.bz2"), asset: asset, root: root)
                 let file = try AVAudioFile(forReading: docs.appendingPathComponent("sample.wav"))
                 precondition(file.processingFormat.sampleRate == 16000 && file.processingFormat.channelCount == 1)
                 let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
                 try file.read(into: buffer)
                 let data = Data(bytes: buffer.floatChannelData![0], count: Int(buffer.frameLength) * 4)
                 DispatchQueue.main.async {
-                    client.installation(id: id, path: root.appendingPathComponent(id).path, percent: -1, failure: nil)
+                    let center = NotificationCenter.default
+                    center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+                    guard !client.recording else { return finish("ERROR: unexpected automatic recording") }
                     client.start()
+                    center.post(name: AVAudioSession.interruptionNotification, object: nil, userInfo: [
+                        AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue
+                    ])
+                    guard client.recording else { return finish("ERROR: late interruption end stopped recording") }
                     for i in stride(from: 0, to: data.count, by: 2048) {
                         AppleSpeechKt.feed(client: client, bytes: data.subdata(in: i..<min(i + 2048, data.count)))
                     }

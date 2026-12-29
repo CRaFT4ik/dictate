@@ -1,5 +1,6 @@
 import UIKit
 import AVFoundation
+import UserNotifications
 import DictateKit
 
 @main
@@ -22,11 +23,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         self.window = window
         window.makeKeyAndVisible()
         #if DEBUG && targetEnvironment(simulator)
-        if SimulatorCheck.enabled { SimulatorCheck.run(client) }
+        if SimulatorCheck.enabled { SimulatorCheck.run(client, models: models) }
         #endif
-        NotificationCenter.default.addObserver(self, selector: #selector(interrupt),
+        NotificationCenter.default.addObserver(self, selector: #selector(audioInterruption(_:)),
             name: AVAudioSession.interruptionNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(interrupt),
+        NotificationCenter.default.addObserver(self, selector: #selector(resetAudio),
             name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged),
             name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
@@ -46,7 +47,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
-                     completionHandler: @escaping () -> Void) { models.backgroundCompletion = completionHandler }
+                     completionHandler: @escaping () -> Void) { models.handleBackgroundEvents(completionHandler) }
 
     func application(_ application: UIApplication, performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
@@ -54,7 +55,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
         completionHandler(true)
     }
 
-    @objc private func interrupt() { recorder.interrupt() }
+    @objc private func audioInterruption(_ notification: Notification) {
+        guard let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
+        recorder.interrupt()
+    }
+
+    @objc private func resetAudio() { recorder.resetAudio() }
 
     private func refresh() {
         client.refresh(granted: AVAudioSession.sharedInstance().recordPermission == .granted,
@@ -84,7 +91,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, MobilePlatform {
                                      dateStyle: .none, timeStyle: .short)
     }
     func writeClipboard(text: String) { UIPasteboard.general.string = text }
-    func download(asset: ModelAsset) { models.download(asset) }
+    func download(asset: ModelAsset) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        models.download(asset)
+    }
     func cancelDownload(id: String) { models.cancel(id) }
     func removeModel(id: String) -> Bool { models.remove(id) }
     func openSettings() { visit(url: UIApplication.openSettingsURLString) }
