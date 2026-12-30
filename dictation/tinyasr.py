@@ -9,6 +9,7 @@ import sys
 import tempfile
 import weakref
 from threading import Lock
+from typing import NamedTuple
 
 from .catalog import tiny_plan
 
@@ -69,6 +70,12 @@ def _file(name, spec, status):
     return path
 
 
+class _Transcript(NamedTuple):
+    text: str
+    tokens: list[str]
+    timestamps: list[float]
+
+
 class TinyASR:
     def __init__(self, selection, status, preferences=()):
         pack, language = selection.split("/", 1)
@@ -116,8 +123,17 @@ class TinyASR:
         samples = np.ascontiguousarray(audio, dtype=np.float32)
         if not samples.size:
             return ""
+        from .quiet_speech import recognize
+        return recognize(samples, self._decode)
+
+    def _decode(self, samples):
         with self.lock:
             result = self.lib.dictate_decode(self.handle, samples.ctypes.data, samples.size)
         if result is None:
             raise RuntimeError("TinyASR decoding failed")
-        return "".join(row.partition("\t")[2] for row in result.decode().split("\n")).strip()
+        tokens, timestamps = [], []
+        for row in result.decode().splitlines():
+            stamp, token = row.split("\t", 1)
+            timestamps.append(float(stamp))
+            tokens.append(token)
+        return _Transcript("".join(tokens).strip(), tokens, timestamps)

@@ -22,6 +22,8 @@ MAX_TAIL_BLOCKS = BLOCKS_PER_SECOND * 6 // 10
 TEST_BLOCKS = 10 * BLOCKS_PER_SECOND
 MIN_BLOCKS = BLOCKS_PER_SECOND * 3 // 10
 MAX_BLOCKS = 300 * BLOCKS_PER_SECOND
+MAC_RELEASE_GRACE = 0.10
+TAKE_NOTICE_SECONDS = 5
 WINDOWS_INPUT_APIS = ("Windows WASAPI", "Windows DirectSound", "MME")
 HISTORY = DICTATE_HOME / "history.json"
 DEFAULT_SHORTCUT = ("ctrl", "shift", "space") if sys.platform == "darwin" else ("ctrl", "space")
@@ -121,6 +123,9 @@ class Session:
     def __init__(self, desktop, commands, *, native_input=None):
         self.native_input = native_input
         self.shortcut_down = False
+        self.pending_release = None
+        self.notice_until = None
+        self.input_overflows = 0
         self.d = desktop
         self.catalog = catalog.describe(desktop.MODELS)
         self.commands = commands
@@ -445,7 +450,8 @@ class Session:
         # A processed input can still be delivering speech after key-up.
         # Extend only for recent activity, bounded even in continuous noise.
         with self.input_lock:
-            released = len(self.blocks)
+            # Confirmation on the Mac overlaps the existing audio tail.
+            released = self.pending_release[1] if self.pending_release else len(self.blocks)
             peaks = sorted(self.recent_peaks)
         floor = peaks[len(peaks) // 10] if peaks else 0
         threshold = max(0.002, min(0.015, 3 * floor))
@@ -503,6 +509,8 @@ class Session:
                     peak = 0.0
                     self.lead.append(block)
                     return
+                if status and status.input_overflow:
+                    self.input_overflows += 1
                 self.blocks.append(block)
                 level = float(self.d.np.max(self.d.np.abs(block)))
                 self.recent_peaks.append(level)
@@ -598,6 +606,9 @@ class Session:
             return
         self.stop_audio()
         self.by_key = hotkey
+        self.pending_release = None
+        self.notice_until = None
+        self.input_overflows = 0
         self.detected = queue.SimpleQueue()
         self.next_detection = 2 * BLOCKS_PER_SECOND
         self.started = int(time.time() * 1000)
@@ -618,6 +629,10 @@ class Session:
         else:
             self.close_input()
             self.open_input(self.config["microphone"])
+        trigger = "button"
+        if hotkey:
+            trigger = "poll" if self.native_input and self.poll_shortcut else "hotkey"
+        diagnostics.log.info("Take %d started backend=%s trigger=%s", self.started, self.config["backend"], trigger)
         self.mode, self.message = "recording", ""
         self.snapshot()
 
@@ -674,16 +689,22 @@ class Session:
         else:
             self.close_input()
         blocks, self.blocks = self.blocks, []
+        self.pending_release = None
+        diagnostics.log.info("Take %d captured blocks=%d overflows=%d cancelled=%s",
+                             self.started, len(blocks), self.input_overflows, cancel)
         if not cancel:
             if len(blocks) < MIN_BLOCKS:
                 self.message = "short"
             else:
                 self.transcribe(self.samples(blocks, self.rate), target)
+            if self.message in ("short", "silent"):
+                self.notice_until = time.monotonic() + TAKE_NOTICE_SECONDS
         self.mode = "ready"
         self.snapshot()
 
     def transcribe(self, audio, target=None):
-        text, _ = self.filters.check(self.model.recognize(audio))
+        text, removed = self.filters.check(self.model.recognize(audio))
+        diagnostics.log.info("Take %d result characters=%d filtered=%d", self.started, len(text), len(removed))
         if not text:
             self.message = "silent"
             return
@@ -805,7 +826,26 @@ class Session:
             self.persist()
             self.snapshot()
 
+    def polled_mac_shortcut(self):
+        down = self.native_input.combo_pressed(self.config["keys"])
+        if self.mode != "recording" or not self.by_key:
+            return down
+        if down:
+            if self.pending_release:
+                diagnostics.log.info("Take %d ignored transient key release", self.started)
+                self.pending_release = None
+            return True
+        now = time.monotonic()
+        if self.pending_release is None:
+            self.pending_release = (now, len(self.blocks))
+        return now - self.pending_release[0] < MAC_RELEASE_GRACE
+
     def tick(self):
+        if self.notice_until is not None and time.monotonic() >= self.notice_until:
+            self.notice_until = None
+            if self.message in ("silent", "short"):
+                self.message = ""
+                self.snapshot()
         self.app_updates.poll(self.config["proxy"],
                               self.testing or self.mode in ("recording", "processing", "loading"), emit)
         while not self.update_results.empty():
@@ -835,8 +875,8 @@ class Session:
             self.snapshot()
         if self.mode not in ("ready", "recording") or self.paused:
             return
-        if self.native_input and not self.poll_shortcut:
-            pressed = self.shortcut_down
+        if self.native_input:
+            pressed = self.polled_mac_shortcut() if self.poll_shortcut else self.shortcut_down
         else:
             pressed = self.d.is_combo_pressed(self.config)
         if self.mode == "recording":
@@ -887,6 +927,7 @@ class Session:
                 else:
                     self.command(cmd)
             except Exception as exc:
+                diagnostics.failure("Studio command", exc)
                 self.close_input()
                 self.blocks = []
                 self.mode = "ready" if self.model else "error"

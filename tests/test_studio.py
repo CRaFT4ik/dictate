@@ -506,3 +506,68 @@ def test_whisper_short_clip_preserves_source(length, peak, gain, pad):
     np.testing.assert_allclose(audio, -peak)
     np.testing.assert_allclose(sent, -peak * gain)
     assert model.transcribe.call_args.kwargs["vad_parameters"]["speech_pad_ms"] == pad
+
+
+def test_mac_modifier_dropout_keeps_middle_and_one_paste(session, monkeypatch):
+    mac = Mock()
+    mac.polling_shortcut.return_value = True
+    s = studio.Session(session.d, None, native_input=mac)
+    s.configure(dict(keys=[{"key": k, "type": "keyboard"} for k in ("cmd", "shift")],
+                     locale="ru", keep=True, model="1"))
+    clock = Mock(return_value=100.0)
+    monkeypatch.setattr(studio.time, "monotonic", clock)
+    mac.combo_pressed.return_value = False
+    s.tick()
+    mac.combo_pressed.return_value = True
+    s.tick()
+    sd = s.d.sd
+    for _ in range(10):
+        sd.push(.25)
+    mac.combo_pressed.return_value = False
+    s.tick()
+    assert s.mode == "recording"
+    sd.push(.125)
+    clock.return_value += .05
+    mac.combo_pressed.return_value = True
+    s.tick()
+    for _ in range(10):
+        sd.push(.5)
+    mac.combo_pressed.return_value = False
+    s.tick()
+    for _ in range(2):
+        sd.push(0)
+    clock.return_value += .11
+
+    def feed_tail(timeout):
+        for _ in range(studio.TAIL_BLOCKS - 10):
+            sd.push_block(0)
+        return s.tail_done.is_set()
+
+    s.tail_done.wait = Mock(side_effect=feed_tail)
+    s.tick()
+    s.tick()
+    assert s.mode == "ready" and not s.message and len(s.history) == 1
+    s.model.recognize.assert_called_once()
+    audio, = s.model.recognize.call_args.args
+    expected = [.25] * 50 + [.125] * 5 + [.5] * 50 + [0] * studio.TAIL_BLOCKS
+    np.testing.assert_array_equal(audio, np.repeat(expected, studio.FS // 100))
+    assert [c.kwargs for c in studio.emit.call_args_list if c.args == ("paste",)] == [{"text": "Привет. "}]
+
+
+def test_empty_take_notice_expires_without_clearing_later_errors(session, monkeypatch):
+    clock = Mock(return_value=200.0)
+    monkeypatch.setattr(studio.time, "monotonic", clock)
+    session.model.recognize.return_value = ""
+    record(session)
+    assert session.message == "silent"
+    clock.return_value += studio.TAKE_NOTICE_SECONDS + 1
+    session.tick()
+    assert studio.emit.call_args.args == ("state",)
+    assert session.message == studio.emit.call_args.kwargs["message"] == ""
+    record(session)
+    session.model.recognize.return_value = "Слышно."
+    session.d.safe_paste.side_effect = OSError()
+    record(session, True)
+    clock.return_value += studio.TAKE_NOTICE_SECONDS + 1
+    session.tick()
+    assert session.message == "pasteFailed"

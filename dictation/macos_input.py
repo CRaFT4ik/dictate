@@ -22,6 +22,14 @@ def polling_shortcut(keys):
     return all(k["key"] in (BUTTONS if k["type"] == "mouse" else MODIFIERS) for k in keys)
 
 
+def combo_pressed(keys):
+    # Read each device once. Separate modifierFlags() calls can straddle a change.
+    flags = NSEvent.modifierFlags()
+    buttons = NSEvent.pressedMouseButtons() if any(k["type"] == "mouse" for k in keys) else 0
+    return all((buttons & (1 << BUTTONS[k["key"]])) if k["type"] == "mouse"
+               else (flags & MODIFIERS[k["key"]]) for k in keys)
+
+
 def pressed(key, kind="keyboard"):
     if kind == "mouse":
         return bool(NSEvent.pressedMouseButtons() & (1 << BUTTONS[key]))

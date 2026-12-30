@@ -387,10 +387,15 @@ class Recognizer:
         if self.backend == "tinyasr":
             return self.model.recognize(audio_flat)
         if self.backend == "sherpa":
-            stream = self.model.create_stream()
-            stream.accept_waveform(FS, audio_flat)
-            self.model.decode_stream(stream)
-            return stream.result.text.strip()
+            from .quiet_speech import recognize
+
+            def decode(audio):
+                stream = self.model.create_stream()
+                stream.accept_waveform(FS, audio)
+                self.model.decode_stream(stream)
+                return stream.result
+
+            return recognize(audio_flat, decode)
         elif self.backend == "gigaam":
             import torch
             asr = self.model.model
